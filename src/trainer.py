@@ -1,6 +1,7 @@
 from functools import partial
 from pathlib import Path
 import shutil
+import sys
 import time
 import json
 from typing import List, Optional, Tuple
@@ -440,7 +441,7 @@ class Trainer(StateDictMixin):
                 raise ValueError("Minimal PMPO supports one device and grad_acc_steps=1")
             model.train()
             logs = []
-            for _ in trange(steps, desc="Training actor_critic (PMPO)"):
+            for _ in trange(steps, desc="Training actor_critic (PMPO)", file=sys.stdout):
                 opt.zero_grad()
                 loss, metrics = model()
                 loss.backward()
@@ -462,7 +463,7 @@ class Trainer(StateDictMixin):
 
         num_steps = cfg.grad_acc_steps * steps
 
-        for i in trange(num_steps, desc=f"Training {name}", disable=self._rank > 0):
+        for i in trange(num_steps, desc=f"Training {name}", disable=self._rank > 0, file=sys.stdout):
             batch = next(data_iterator).to(self._device)
             loss, metrics = model(batch)
             if self._pmpo_diagnostic is not None and not torch.isfinite(loss).all():
@@ -498,7 +499,7 @@ class Trainer(StateDictMixin):
         data_loader = self._data_loader_test.get(name)
         model.eval()
         to_log = []
-        for batch in tqdm(data_loader, desc=f"Evaluating {name}"):
+        for batch in tqdm(data_loader, desc=f"Evaluating {name}", file=sys.stdout):
             batch = batch.to(self._device)
             _, metrics = model(batch)
             num_batch = self.num_batch_test.get(name)

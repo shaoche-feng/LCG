@@ -1,5 +1,6 @@
 from collections import defaultdict
 from dataclasses import dataclass
+import sys
 from typing import Generator, Optional
 
 import torch
@@ -38,6 +39,7 @@ def make_collector(
             unit=num_to_collect.unit,
             desc=f"Collect {dataset.name}",
             disable=not verbose,
+            file=sys.stdout,
         )
 
     def reset():
