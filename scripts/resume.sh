@@ -22,7 +22,7 @@
 #   MUJOCO_GL        Linux: defaults to egl, and MUJOCO_EGL_DEVICE_ID to the GPU index (a
 #                    different pre-set MUJOCO_EGL_DEVICE_ID is rejected). Windows/macOS:
 #                    MuJoCo's platform default unless MUJOCO_GL is set.
-#   OMP_NUM_THREADS  Defaults to 1, as in the launch scripts.
+#   OMP_NUM_THREADS  Defaults to 1, as in the README launch command.
 #
 # A finished run has a .run_is_over sentinel (written whenever src/main.py returns
 # normally, including at a pmpo_diagnostic.max_epochs cap) and is refused. To extend it

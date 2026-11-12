@@ -33,7 +33,8 @@ in a **continuous action space**.
   intrinsic reward (`lcg/`), viewer (`play.py`).
 - `config/`: Hydra configs. `trainer.yaml` (budgets, world-model training, evaluation, checkpoints), `agent/pmpo_beta.yaml`
   (controller), `env/dm_control.yaml`, `pmpo_diagnostic/` (opt-in diagnostics).
-- `scripts/`: launch recipes (`run_walker_100k_pmpo_*.sh`), `resume.sh`, diagnostic tooling.
+- `scripts/`: `resume.sh` (resume a run from its own folder) and `import_run.py`. The historical launch and diagnostic
+  scripts were removed on 2026-11-12 (still in git history); the 100k Walker launch command is in `README.md`.
 - `tests/`: pytest suites (`models/`, `checkpoint/`, `lcg/`).
 - `docs/`: this file, [CONTROLLER.md](CONTROLLER.md) (controller results and findings) and [PMPO.md](PMPO.md) (PMPO
   controller design, defaults and the history-initialization experiment).
@@ -62,8 +63,9 @@ EMA variant is based on `1fb7be6` (`b976a6e` plus the reviewed repeated-final-fr
   `PMPOBeta` accepts only the four-frame stack (`frame_stack=4`).
 - **Do not change baseline learning settings, budgets or evaluation seeds** as a side effect of another change. An
   experiment changes exactly the intended setting(s).
-- **Launch through the scripts** in `scripts/` (they record provenance: resolved config, source copy, launch command).
-  Pass the interpreter with `PYTHON=`.
+- **Launch with the README's 100k Walker command,** changing only the intended overrides. Use the full interpreter path
+  and set `hydra.run.dir` to a new folder under `outputs/`. Trainer saves the composed config, `src/` and `scripts/` into
+  the run folder; also save the exact launch command there.
 - **Git:** commit or push only when asked. One branch per experiment. On the server, `git push` has no credentials;
   move commits as a git bundle and push from the local machine (see Access rules).
 
@@ -74,7 +76,7 @@ EMA variant is based on `1fb7be6` (`b976a6e` plus the reviewed repeated-final-fr
 - **Report mean, median and fraction above 500** (fractions above 200/400/600 when useful), plus paired per-seed
   differences and wins/losses for comparisons. Medians are unreliable for bimodal outcomes.
 - **Before comparing two runs,** confirm the resolved configs differ in *exactly* the intended fields (`diff` the Hydra
-  `overrides.yaml`, resolved `config/trainer.yaml` or launch `LAUNCH_CMD`) and report that diff before drawing
+  `overrides.yaml`, resolved `config/trainer.yaml` or saved launch command) and report that diff before drawing
   conclusions.
 - **One training seed is not a result.** Outcomes vary strongly between seeds; state the number of seeds and treat
   single-seed effects as suggestive.
@@ -90,7 +92,7 @@ Trainer always writes its resumable checkpoint: `checkpoints/state.pt`, each dat
 `checkpoints/agent_versions/agent_epoch_NNNNN.pt` (latest epoch plus every `checkpointing.save_agent_every=5`th epoch, up
 to `num_to_keep=11`).
 
-The dense `pmpo_diagnostic/` history is opt-in (`+pmpo_diagnostic=<name>`; the 100k Walker launch scripts pass
+The dense `pmpo_diagnostic/` history is opt-in (`+pmpo_diagnostic=<name>`; the README's 100k Walker command passes
 `+pmpo_diagnostic=bounded_full_loop`). It writes full Trainer-state snapshots at each prior-refresh boundary
 (`agent_pmpo_update_NNNNNN.pt`) and at every epoch end (`agent_pmpo_update_NNNNNN_epoch.pt`, NNNNNN = completed updates;
 epoch e ↔ `5000 + 400·(e − 1)`), plus `fixed_real_stacks.pt` at the first evaluation. These snapshots are not resume

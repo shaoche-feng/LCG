@@ -133,7 +133,7 @@ L_value = mean (V(s_t) − sg(R_t))²
   a bound for 50 updates; fixed-state action std below 1e-6 for 100 updates; canonical entropy below −5 nats per
   dimension, or a one-update fall of more than 2 nats with mean concentration above 100.
 - Configurations: `bounded`, `bounded_fixed_prior`, `bounded_refresh500`, `bounded_full_loop` (used by the 100k
-  launch scripts; checkpoint pruning rules in AGENTS.md).
+  Walker command in README.md; checkpoint pruning rules in AGENTS.md).
 
 ### Validation at implementation time
 

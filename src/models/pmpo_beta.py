@@ -49,7 +49,7 @@ class PMPOBetaConfig:
     actor_distribution: str = "beta"
     # Matches config/agent/pmpo_beta.yaml; saved configs always state their own value.
     prior_refresh_interval: int = 500
-    # Diagnosis-only knob (see docs/pmpo_beta/k4_implementation.md): when True, the prior is
+    # Diagnosis-only knob (see docs/PMPO.md): when True, the prior is
     # snapshotted once at construction and never refreshed again, isolating the moving-prior
     # trust-region mechanism as the single variable under test. False (default) preserves the
     # existing every-prior_refresh_interval-updates moving prior exactly as before.

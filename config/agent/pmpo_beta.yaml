@@ -30,7 +30,7 @@ actor_critic:
   # A moving prior refreshed every 10 updates was validated to collapse (beta
   # concentration runaway, entropy collapse, action-boundary drift, near-state-
   # independent policy); 500 is the validated, characterized configuration -- see
-  # docs/pmpo_beta/k4_implementation.md and the fixed-prior/refresh-500/full-loop
+  # docs/PMPO.md and the fixed-prior/refresh-500/full-loop
   # diagnostic runs on branch pmpo-beta-continuous.
   prior_refresh_interval: 500
   concentration_min: 1.0
