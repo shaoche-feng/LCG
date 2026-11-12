@@ -33,8 +33,9 @@ in a **continuous action space**.
   intrinsic reward (`lcg/`), viewer (`play.py`).
 - `config/`: Hydra configs. `trainer.yaml` (budgets, world-model training, evaluation, checkpoints), `agent/pmpo_beta.yaml`
   (controller), `env/dm_control.yaml`, `pmpo_diagnostic/` (opt-in diagnostics).
-- `scripts/`: `resume.sh` (resume a run from its own folder) and `import_run.py`. The historical launch and diagnostic
-  scripts were removed on 2026-11-12 (still in git history); the 100k Walker launch command is in `README.md`.
+- `scripts/`: `run_100k.sh` (launch one 100k training run), `sync_clones.sh` (bundle-sync a server clone),
+  `resume.sh` (resume a run from its own folder) and `import_run.py`. The historical launch and diagnostic scripts were
+  removed on 2026-11-12 (still in git history).
 - `tests/`: pytest suites (`models/`, `checkpoint/`, `lcg/`).
 - `docs/`: this file, [CONTROLLER.md](CONTROLLER.md) (controller results and findings) and [PMPO.md](PMPO.md) (PMPO
   controller design, defaults and the history-initialization experiment).
@@ -63,11 +64,41 @@ EMA variant is based on `1fb7be6` (`b976a6e` plus the reviewed repeated-final-fr
   `PMPOBeta` accepts only the four-frame stack (`frame_stack=4`).
 - **Do not change baseline learning settings, budgets or evaluation seeds** as a side effect of another change. An
   experiment changes exactly the intended setting(s).
-- **Launch with the README's 100k Walker command,** changing only the intended overrides. Use the full interpreter path
-  and set `hydra.run.dir` to a new folder under `outputs/`. Trainer saves the composed config, `src/` and `scripts/` into
-  the run folder; also save the exact launch command there.
+- **Launch with `scripts/run_100k.sh`** (see the workflow below), changing only the intended overrides in its
+  `CONTROLLER_OVERRIDES` / `PROTOCOL_OVERRIDES`. Trainer saves the composed config, `src/` and `scripts/` into the run
+  folder, and the launcher's log records the git commit.
 - **Git:** commit or push only when asked. One branch per experiment. On the server, `git push` has no credentials;
   move commits as a git bundle and push from the local machine (see Access rules).
+
+## Controller-investigation workflow
+
+Every controller investigation follows the same branch → clone → edit → sync → launch cycle:
+
+1. **Branch locally** from the current best-controller branch (`stage3-gaussian-h10-emacritic`, unless told
+   otherwise), one branch per investigation, named after the controller configuration it tests.
+2. **Clone that branch on the server** with a git bundle (the server cannot push and should not depend on GitHub), into
+   a folder named after the controller configuration, under the server's work area (`/data/scfeng/` on datalab-king1,
+   `~/scfeng/` on kingplus0):
+   ```bash
+   git bundle create sync.bundle <branch>                      # full history, on the laptop
+   scp sync.bundle <server>:<work area>/sync.bundle
+   ssh <server> 'git clone -b <branch> <work area>/sync.bundle <work area>/<clone> && rm <work area>/sync.bundle'
+   ```
+3. **Modify and commit only locally.** Never edit or commit in the server clone; two diverging histories break the
+   fast-forward sync.
+4. **Sync each change with a bundle** using `scripts/sync_clones.sh` (Git Bash, from the repository root). It sends only
+   the commits the server lacks, fast-forwards the server clone and prints both commit IDs, which must match:
+   ```bash
+   SERVER_NAME=datalab-king1 ROOT_DIR=/data/scfeng/<clone> bash scripts/sync_clones.sh
+   ```
+5. **Launch training on the server with `scripts/run_100k.sh`,** inside tmux, on an idle GPU, from the clone:
+   ```bash
+   PYTHON=/data/scfeng/conda/envs/lcg/bin/python GPU=<gpu> SEED=<seed> DOMAIN=walker TASK=walk \
+   LABEL=<controller-config> bash scripts/run_100k.sh
+   ```
+   On datalab-king1, keep tmux sockets and caches under `/data/scfeng` (`TMUX_TMPDIR`, `XDG_CACHE_HOME`, `WANDB_DIR`,
+   `WANDB_CONFIG_DIR`, `WANDB_CACHE_DIR`, `TRITON_CACHE_DIR`, `TORCH_HOME`) and pass W&B credentials with
+   `WANDB_API_KEY` instead of `wandb login`, which writes to the home directory.
 
 ## Experiment and evaluation rules
 
@@ -92,7 +123,7 @@ Trainer always writes its resumable checkpoint: `checkpoints/state.pt`, each dat
 `checkpoints/agent_versions/agent_epoch_NNNNN.pt` (latest epoch plus every `checkpointing.save_agent_every=5`th epoch, up
 to `num_to_keep=11`).
 
-The dense `pmpo_diagnostic/` history is opt-in (`+pmpo_diagnostic=<name>`; the README's 100k Walker command passes
+The dense `pmpo_diagnostic/` history is opt-in (`+pmpo_diagnostic=<name>`; `scripts/run_100k.sh` passes
 `+pmpo_diagnostic=bounded_full_loop`). It writes full Trainer-state snapshots at each prior-refresh boundary
 (`agent_pmpo_update_NNNNNN.pt`) and at every epoch end (`agent_pmpo_update_NNNNNN_epoch.pt`, NNNNNN = completed updates;
 epoch e ↔ `5000 + 400·(e − 1)`), plus `fixed_real_stacks.pt` at the first evaluation. These snapshots are not resume
