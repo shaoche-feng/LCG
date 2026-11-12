@@ -12,6 +12,7 @@ saved_runs
 dataset
 docs/changes
 logs
+sync.bundle
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
