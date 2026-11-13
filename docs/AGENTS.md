@@ -37,6 +37,8 @@ in a **continuous action space**.
   `resume.sh` (resume a run from its own folder) and `import_run.py`. The historical launch and diagnostic scripts were
   removed on 2026-11-12 (still in git history).
 - `tests/`: pytest suites (`models/`, `checkpoint/`, `lcg/`).
+- `analysis/` (git-ignored): `results/` (analysis results) and `scripts/` (code written for the analysis); see Experiment and
+  evaluation rules.
 - `docs/`: this file, [CONTROLLER.md](CONTROLLER.md) (controller results and findings) and [PMPO.md](PMPO.md) (PMPO
   controller design, defaults and the history-initialization experiment).
 - `outputs/` (git-ignored): run outputs. The local review packages and reports of all experiments up to 2026-11-12
@@ -116,6 +118,9 @@ Every controller investigation follows the same branch → clone → edit → sy
   which need a control arm resumed the same way.
 - **Diagnostics are read-only against source runs:** copy or hash inputs, write outputs to a separate folder, verify
   hashes afterwards.
+- **Analysis files go under `analysis/`:** results (tables, plots, reports, summaries) in `analysis/results/`, and any
+  extra code written for the analysis (W&B exports, plotting, evaluation or comparison scripts) in `analysis/scripts/`.
+  Never put analysis code in `scripts/` or `src/`, and never write analysis results into run folders under `outputs/`.
 
 ## Checkpoint and disk policy
 
