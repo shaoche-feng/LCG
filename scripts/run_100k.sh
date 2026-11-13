@@ -2,6 +2,8 @@
 set -euo pipefail
 
 # Run from the repository root.
+#  ex: GPU=1 SEED=0 DOMAIN=walker TASK=walk LABEL=gaussian-h10-ema bash scripts/run_100k.sh
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
