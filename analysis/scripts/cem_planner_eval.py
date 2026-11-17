@@ -83,6 +83,8 @@ A, H = low.numel(), args.horizon
 def checksum():
     h = hashlib.sha256()
     for k, v in agent.state_dict().items():
+        if not torch.is_tensor(v):  # PMPOBeta _extra_state (RNG dict), not weights
+            continue
         h.update(k.encode())
         h.update(v.detach().cpu().contiguous().numpy().tobytes())
     return h.hexdigest()
@@ -92,7 +94,7 @@ checksum_before = checksum()
 weights_check = None
 if args.diag_ckpt:
     snap = torch.load(args.diag_ckpt, map_location="cpu", weights_only=False)["trainer_state"]["agent"]
-    own = agent.state_dict()
+    own = {k: v for k, v in agent.state_dict().items() if torch.is_tensor(v)}
     diffs = [k for k in own if k not in snap or not torch.equal(own[k].cpu(), snap[k].cpu())]
     weights_check = dict(diag_ckpt=args.diag_ckpt, keys=len(own), mismatched=diffs[:20], n_mismatched=len(diffs))
 
