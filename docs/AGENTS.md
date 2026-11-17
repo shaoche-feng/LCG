@@ -119,7 +119,8 @@ Every controller investigation follows the same branch → clone → edit → sy
 - **Diagnostics are read-only against source runs:** copy or hash inputs, write outputs to a separate folder, verify
   hashes afterwards.
 - **Analysis files go under `analysis/`:** results (tables, plots, reports, summaries) in `analysis/results/`, and any
-  extra code written for the analysis (W&B exports, plotting, evaluation or comparison scripts) in `analysis/scripts/`.
+  extra code written for the analysis (W&B exports, plotting, evaluation or comparison scripts) in `analysis/scripts/`,
+  one subfolder per investigation (for example `analysis/scripts/cem_planner/`).
   Never put analysis code in `scripts/` or `src/`, and never write analysis results into run folders under `outputs/`.
 
 ## Checkpoint and disk policy
