@@ -13,7 +13,8 @@ dataset
 docs/changes
 logs
 sync.bundle
-analysis
+analysis/results
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
