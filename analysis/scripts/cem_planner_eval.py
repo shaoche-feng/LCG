@@ -203,6 +203,12 @@ def run_episode(arm, seed):
     obs = observation(image)
     history = FrameHistory(obs, ac.frame_stack)
     frames, actions, rewards, latency, records = [obs[0]], [], [], [], []
+    # Read-only locomotion state after each real step, where the task's physics exposes it (dm_control walker).
+    physics = env._dm_env.physics
+    probes = {name: getattr(physics, fn) for name, fn in
+              (("torso_height", "torso_height"), ("torso_upright", "torso_upright"), ("speed", "horizontal_velocity"))
+              if hasattr(physics, fn)}
+    locomotion = {name: [] for name in probes}
     try:
         for step in range(10000):
             if device.type == "cuda":
@@ -219,6 +225,8 @@ def run_episode(arm, seed):
             image, reward, end, trunc, _ = env.step(a_np)
             rewards.append(float(reward))
             actions.append(action[0])
+            for name, fn in probes.items():
+                locomotion[name].append(float(fn()))
             if end or trunc or (args.max_decisions and step + 1 >= args.max_decisions):
                 break
             obs = observation(image)
@@ -227,7 +235,7 @@ def run_episode(arm, seed):
     finally:
         env.close()
     return dict(arm=arm, seed=seed, return_=float(np.sum(rewards)), decisions=len(rewards), complete=bool(end or trunc),
-                rewards=rewards, latency_s=latency, latency_median_s=float(np.median(latency)),
+                rewards=rewards, locomotion=locomotion, latency_s=latency, latency_median_s=float(np.median(latency)),
                 latency_p95_s=float(np.percentile(latency, 95)), plan_records=records if arm != "actor" else None)
 
 
@@ -257,9 +265,21 @@ if args.existing_evaluator:
     print("existing evaluator:", existing, flush=True)
 
 checksum_after = checksum()
+episodes = {(e["arm"], e["seed"]): e for e in
+            ({k: v for k, v in r.items() if k not in ("rewards", "locomotion", "latency_s", "plan_records")}
+             for r in results.values())}
 summary = dict(settings=settings, weights_checksum_after=checksum_after, weights_unchanged=checksum_after == checksum_before,
-               existing_evaluator=existing,
-               episodes=[{k: v for k, v in r.items() if k not in ("rewards", "latency_s", "plan_records")}
-                         for r in results.values()])
+               existing_evaluator=existing, invocations=[dict(arms=args.arms, seeds=args.seeds)])
+previous = out / "summary.json"
+if previous.exists():  # a later invocation in the same directory (e.g. planners after the parity run): merge
+    old = json.loads(previous.read_text())
+    if old["settings"]["ckpt"] != settings["ckpt"]:
+        raise SystemExit(f"{previous} belongs to another checkpoint")
+    episodes = {**{(e["arm"], e["seed"]): e for e in old["episodes"]}, **episodes}
+    summary["existing_evaluator"] = existing or old.get("existing_evaluator")
+    summary["weights_unchanged"] = summary["weights_unchanged"] and old["weights_unchanged"] \
+        and old["weights_checksum_after"] == checksum_before
+    summary["invocations"] = old.get("invocations", []) + summary["invocations"]
+summary["episodes"] = list(episodes.values())
 (out / "summary.json").write_text(json.dumps(summary, indent=2))
 print("weights unchanged:", checksum_after == checksum_before, flush=True)

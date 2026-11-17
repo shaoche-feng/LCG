@@ -67,6 +67,21 @@ for a in ("cem", "guided"):
     if a in arms:
         recs = [r for s in seeds for r in ep[a, s]["plan_records"]]
         L.append(f"- {names[a]}: mean planned score {np.mean([r['best_score'] for r in recs]):.2f}")
+if all(ep[a, s].get("locomotion", {}).get("speed") for a in arms for s in seeds):
+    L += ["", "## Locomotion (real MuJoCo state after each decision)", "",
+          "Upright = torso height ≥ 1.2 (walker stand height) and torso_upright ≥ 0.9. "
+          "Walking = upright and horizontal speed ≥ 1 m/s (walker-walk target speed). "
+          "Second half = decisions 251–500.", "",
+          "| Controller | Seed | Mean height | Mean upright | Mean speed (m/s) | Upright | Walking | Walking, 2nd half |",
+          "|---|---|---|---|---|---|---|---|"]
+    for a in arms:
+        for s in seeds:
+            loc = {k: np.array(v) for k, v in ep[a, s]["locomotion"].items()}
+            up = (loc["torso_height"] >= 1.2) & (loc["torso_upright"] >= 0.9)
+            walking = up & (loc["speed"] >= 1.0)
+            half = len(walking) // 2
+            L.append(f"| {names[a]} | {s} | {loc['torso_height'].mean():.2f} | {loc['torso_upright'].mean():.2f} | "
+                     f"{loc['speed'].mean():.2f} | {up.mean():.0%} | {walking.mean():.0%} | {walking[half:].mean():.0%} |")
 L += ["", "## Actor-only parity", ""]
 ex = summary.get("existing_evaluator")
 if ex:
