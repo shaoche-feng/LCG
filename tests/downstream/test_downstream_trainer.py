@@ -1004,7 +1004,7 @@ def test_wandb_rows_keys_axes_and_evaluation(tmp_path, monkeypatch, ac_schema, d
     assert all(set(r) == reward_keys for r in reward) and [r[downstream_module.REWARD_AXIS] for r in reward] == [1, 2, 3, 4]
     assert [r[downstream_module.REWARD_CUMULATIVE_AXIS] for r in reward] == [1, 2, 3, 4]  # the run's first milestone
     ac_keys = downstream_ac_keys(ac_schema, 6, debug)
-    assert len(ac_keys) == (132 if debug else 39)
+    assert len(ac_keys) == (132 if debug else 40)
     assert all(set(r) == ac_keys | {downstream_module.POLICY_CUMULATIVE_AXIS, "exploration/train_env_steps"}
                for r in policy) and [r[downstream_module.POLICY_AXIS] for r in policy] == [1, 2, 3]
     assert all(r["exploration/train_env_steps"] == 26 for r in reward + policy)  # identifies the milestone

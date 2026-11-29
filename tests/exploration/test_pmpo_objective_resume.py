@@ -183,7 +183,7 @@ def test_default_schema_is_shared_by_every_learned_method(tmp_path, monkeypatch,
         trainer, logs = runner[method](tmp_path, monkeypatch, ["evaluation.should=false"])
     keys, rows = actor_critic_keys(logs)
     expected = {f"actor_critic/train/{k}" for k in ac_schema(2, debug=False)}
-    assert keys == expected and len(keys) == 39  # 43 with Walker's 6 action dimensions
+    assert keys == expected and len(keys) == 40  # 44 with Walker's 6 action dimensions
     assert len(rows) == trainer.agent.actor_critic.updates.item() == 3 and all(set(r) >= expected for r in rows)
     legacy = ("lcg_", "ens_", "laplace_", "p2e_", "loss_actor_total", "rollout_length", "all_finite")
     assert not [k for k in keys if k.rsplit("/", 1)[1].startswith(legacy) or k.count("/") != 3]

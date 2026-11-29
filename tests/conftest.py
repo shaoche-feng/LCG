@@ -8,10 +8,10 @@ import pytest
 
 def actor_critic_schema(action_dim, debug, slow_critic=True):
     """The agreed exploration actor_critic/train/ keys of the Gaussian controller (paths below
-    actor_critic/train/): 43 by default and 148 with debug metrics for Walker's 6 action
+    actor_critic/train/): 44 by default and 148 with debug metrics for Walker's 6 action
     dimensions with the slow EMA critic. Written out from the agreed list, not from the code."""
     dims, stats = range(action_dim), ("mean", "std", "min", "max", "p10", "median", "p90")
-    keys = [f"core/{k}" for k in ("loss_actor", "loss_value", "kl_prior", "policy_entropy", "return_mean", "value_mean",
+    keys = [f"core/{k}" for k in ("loss_actor", "loss_value", "kl_prior", "kl_initial", "policy_entropy", "return_mean", "value_mean",
                                   "value_target_correlation", "positive_fraction", "actor_grad_norm", "value_grad_norm",
                                   "num_batch_train_actor_critic")]
     keys += [f"EMA/{k}" for k in ("loss_value_target", "loss_slowreg", "slow_value_gap")] if slow_critic else []
@@ -29,7 +29,7 @@ def actor_critic_schema(action_dim, debug, slow_critic=True):
         debug_keys += ["advantage_zero_fraction", "advantage_near_zero_fraction", "negative_fraction"]
         debug_keys += [f"advantage_abs_{s}_{g}" for s in ("mean", "max") for g in ("positive", "negative")]
         debug_keys += [f"weight_{s}_{g}" for s in ("mean", "max", "std") for g in ("positive", "negative")]
-        debug_keys += ["kl_initial", "actor_rel_distance_from_init"]
+        debug_keys += ["actor_rel_distance_from_init"]
         debug_keys += [f"action_{s}_{d}" for s in ("mean", "std") for d in dims]
         debug_keys += [f"policy_{s}_{d}" for s in ("mean", "mean_state_std", "mean_min", "mean_max") for d in dims]
         debug_keys += [f"policy_entropy_dim_{d}" for d in dims] + ["policy_entropy_std", "near_lower_fraction",

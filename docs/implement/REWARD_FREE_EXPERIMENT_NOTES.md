@@ -4663,3 +4663,8 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   mean) vs 2.1 / 8.4 in imagination. In 3.2M real steps ~99% of the stand reward came in the first 30 steps after a
   reset (upright random starts falling); no reward was ever collected from the floor: hopper stand is limited by
   exploration, not by the world model. The real-environment critic shows no value overestimation.
+- `kl_initial` (KL of the current actor to its construction-time snapshot, summed over action dimensions, mean over
+  states) is now a core metric, `actor_critic/train/core/kl_initial`, computed every update in exploration and
+  downstream (it was debug-only). `kl_prior` resets at every prior refresh; `kl_initial` shows the cumulative drift.
+  Monitoring only: never in the loss, no random numbers. The default controller schema has 44 keys (was 43);
+  the debug schema stays 148 (the key moved from debug/ to core/). Earlier runs have it only with debug metrics.

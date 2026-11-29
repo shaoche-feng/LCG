@@ -939,7 +939,7 @@ def logged_paths(model, metrics):
 def test_walker_six_dimension_metric_schema(debug, ac_schema):
     """Controller + optimizer metrics of one update, as logged paths, for the Gaussian EMA
     controller with Walker's 6 action dimensions: the agreed schema without the trainer's
-    intrinsic keys (43 - 4 by default, 148 - 4 - 12 with debug metrics)."""
+    intrinsic keys (44 - 4 by default, 148 - 4 - 12 with debug metrics)."""
     model, _ = make_system(action_dim=6, **H10, actor_objective="advantage_weighted", debug_metrics=debug)
     opt = PMPOOptimizers(model, 0)
     loss, metrics = model()
@@ -947,7 +947,7 @@ def test_walker_six_dimension_metric_schema(debug, ac_schema):
     metrics.update(opt.step())
     metrics["num_batch_train_actor_critic"] = 1
     schema = ac_schema(6, debug)
-    assert len(ac_schema(6, False)) == 43 and len(ac_schema(6, True)) == 148
+    assert len(ac_schema(6, False)) == 44 and len(ac_schema(6, True)) == 148
     intrinsic = {k for k in schema if k.startswith("intrinsic/") or k.startswith("debug/intrinsic_")}
     assert logged_paths(model, metrics) == schema - intrinsic
     assert not {"loss_actor_total", "rollout_length", "all_finite"} & set(metrics)  # removed in both modes
@@ -975,7 +975,6 @@ def test_debug_off_skips_the_expensive_probes():
     def forbidden(*args, **kwargs):
         raise AssertionError("debug-only computation with debug_metrics=false")
     model.temporal_diagnostics = forbidden  # fixed-state policy probes
-    model.initial_actor.forward = forbidden  # KL to the initial actor
     model.initial_actor.parameters = forbidden  # parameter distance from the initial actor
     opt = PMPOOptimizers(model, 0)
     for _ in range(2):
@@ -984,7 +983,8 @@ def test_debug_off_skips_the_expensive_probes():
         loss.backward()
         opt.step()
     assert model._fixed_obs is None  # the debug-only probe cache is never filled
-    assert not any(k.startswith(("action_", "policy_mean", "fixed_", "advantage_", "kl_initial")) for k in metrics)
+    assert not any(k.startswith(("action_", "policy_mean", "fixed_", "advantage_")) for k in metrics)
+    assert "kl_initial" in metrics  # core: computed without debug metrics too
 
 
 def test_debug_metrics_do_not_change_training():

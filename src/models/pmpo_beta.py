@@ -86,7 +86,7 @@ class PMPOBetaConfig:
 
 
 # Logged metric groups (actor_critic/train/<group>/<name>); every other metric is debug-only.
-CORE_METRICS = ("loss_actor", "loss_value", "kl_prior", "policy_entropy", "return_mean", "value_mean",
+CORE_METRICS = ("loss_actor", "loss_value", "kl_prior", "kl_initial", "policy_entropy", "return_mean", "value_mean",
                 "value_target_correlation", "positive_fraction", "actor_grad_norm", "value_grad_norm",
                 "num_batch_train_actor_critic")
 EMA_METRICS = ("loss_value_target", "loss_slowreg", "slow_value_gap")
@@ -554,8 +554,8 @@ class PMPOBeta(nn.Module):
             value_loss = value_loss + c.slow_critic_coef * slowreg_loss
         require_finite(targets=targets, values=values, kl=kl, actor_loss=actor_loss, value_loss=value_loss)
         # Logged metrics (metric_path gives their W&B groups). Everything debug-only is computed
-        # only with debug_metrics: no extra policy probes, initial-actor KL or parameter
-        # distances otherwise. None of it enters the losses or consumes random numbers.
+        # only with debug_metrics: no extra policy probes or parameter distances otherwise. The
+        # initial-actor KL (core) is always computed. None of it enters the losses or consumes random numbers.
         with torch.no_grad():
             metrics = self.diagnostics(raw.detach(), act.flatten(0, 1), logp.detach(), entropy.detach(), debug=debug)
             centered_value = values.detach() - values.detach().mean()
@@ -567,14 +567,16 @@ class PMPOBeta(nn.Module):
                            value_target_correlation=correlation, positive_fraction=(advantage >= 0).float().mean(),
                            **slow_metrics)
             metrics.update(self.objective_diagnostics(advantage.flatten(), debug=debug))
+            # Cumulative drift from the construction-time actor (kl_prior resets at every prior refresh). Diagnostic
+            # only, see initial_actor's docstring above: never added to actor_loss.
+            kl_initial = kl_divergence(self.distribution(raw.detach()), self.distribution(self.initial_actor(flat_obs))).sum(-1)
+            metrics["kl_initial"] = kl_initial.mean()
             if debug:
-                # Diagnostic only, see initial_actor's docstring above: never added to actor_loss.
-                kl_initial = kl_divergence(self.distribution(raw.detach()), self.distribution(self.initial_actor(flat_obs))).sum(-1)
                 pos = advantage.flatten() >= 0
                 pos_logp = logp.detach().masked_fill(~pos, 0).sum() / pos.sum().clamp_min(1)
                 neg_logp = logp.detach().masked_fill(pos, 0).sum() / (~pos).sum().clamp_min(1)
                 metrics.update(summary_statistics(advantage, "advantage"))
-                metrics.update(kl_initial=kl_initial.mean(), loss_pmpo_raw=pmpo_raw_loss.detach(),
+                metrics.update(loss_pmpo_raw=pmpo_raw_loss.detach(),
                                loss_entropy=entropy_loss.detach(), loss_kl=c.beta_kl * kl.mean().detach(),
                                positive_log_probability=pos_logp, negative_log_probability=neg_logp,
                                loss_positive=-c.alpha_pmpo * pos_logp, loss_negative=(1 - c.alpha_pmpo) * neg_logp,
