@@ -226,6 +226,9 @@ def announce(cfg: DictConfig, label: str, source: Path, milestones: List[Tuple[P
         lines.append(f"  Controller: actor objective {objective} | reward divisor {divisor:g}")
     if mode != "evaluate" and OmegaConf.select(cfg, "downstream.policy_env", default="imagination") == "real":
         lines.append("  Policy environment: REAL task with its true reward (diagnostic; no world model, no reward model)")
+    actor_init = OmegaConf.select(cfg, "actor_critic.training.actor_init", default=None)
+    if mode != "evaluate" and actor_init is not None:
+        lines.append(f"  Actor initialization: exploration actor from {actor_init} (critic fresh)")
     during = OmegaConf.select(cfg, "evaluation.during_training")
     if mode != "evaluate" and during is not None and during.every is not None:
         lines.append(f"  Monitoring: every {during.every:,} policy updates, {plural(len(during.seeds), 'seed')} "

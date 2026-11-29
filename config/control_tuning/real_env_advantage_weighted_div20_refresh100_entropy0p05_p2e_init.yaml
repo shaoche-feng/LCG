@@ -1,0 +1,26 @@
+# @package _global_
+# Downstream controller tuning (scripts/control_downstream.sh, TUNING=<this file's name>).
+# Diagnostic (real environment, true reward): advantage_weighted (cap 5), reward_divisor 20, prior refreshed every
+# 100 updates, entropy_coef 0.05, and the task policy STARTS FROM the Plan2Explore exploration actor of the hopper
+# run (its final checkpoint, epoch 190 = the 100k milestone; verified against the milestone's denoiser). That actor
+# collected data that stands 8.7% of the time: does starting from it let the controller find and keep the stand
+# reward that a fresh controller never reaches from the floor? The critic stays fresh. Only for
+# LABEL=plan2explore RUN_GROUPS=hopper with the 100k milestone (any other milestone is refused by the denoiser check).
+control_tuning:
+  name: real_env_advantage_weighted_div20_refresh100_entropy0p05_p2e_init
+  description: real environment; advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 100, entropy_coef 0.05; actor initialized from the Plan2Explore hopper exploration actor (diagnostic)
+
+downstream:
+  policy_env: real
+
+agent:
+  actor_critic:
+    actor_objective: advantage_weighted
+    advantage_weight_cap: 5.0
+    prior_refresh_interval: 100
+    entropy_coef: 0.05
+
+actor_critic:
+  training:
+    reward_divisor: 20.0
+    actor_init: outputs/plan2explore/hopper/seed_0/checkpoints/state.pt

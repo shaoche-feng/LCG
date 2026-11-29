@@ -150,3 +150,7 @@ actor_critic:
     # shrinks the critic's targets, values and gradients (fewer clipped critic updates); both actor objectives ignore
     # the reward scale. W&B task_reward/ stays in task units; return/value metrics are in divided units. 1: as before.
     reward_divisor: 1.0
+    # null: a fresh controller. Or an exploration checkpoint (<run>/checkpoints/state.pt or
+    # checkpoints/agent_versions/agent_epoch_N.pt) holding this milestone's denoiser: its actor starts the task policy
+    # (the critic stays fresh); see load_exploration_actor.
+    actor_init: null

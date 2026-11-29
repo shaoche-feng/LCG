@@ -183,6 +183,12 @@ class DownstreamTrainer:
         self.agent.to(self._device)
         self.agent.denoiser.load_state_dict(self.milestone.denoiser_state)
         self.agent.denoiser.requires_grad_(False).eval()
+        # actor_critic.training.actor_init: null (a fresh controller) or an exploration checkpoint whose actor starts
+        # the task policy (the critic stays fresh). A resume restores everything from its own checkpoint instead.
+        self.actor_init = None
+        init_path = OmegaConf.select(cfg, "actor_critic.training.actor_init", default=None)
+        if init_path is not None and not resume:
+            self.actor_init = load_exploration_actor(self.agent.actor_critic, Path(init_path), self.member_sha256)
         self.agent.rew_end_model.debug_metrics = bool(OmegaConf.select(cfg, "rew_end_model.debug_metrics", default=False))
         self.rew_end_opt = configure_opt(self.agent.rew_end_model, **cfg.rew_end_model.optimizer)
         self.rew_end_lr_sched = get_lr_sched(self.rew_end_opt, cfg.rew_end_model.training.lr_warmup_steps)
@@ -539,6 +545,7 @@ class DownstreamTrainer:
                             debug_metrics=bool(ac.debug_metrics)),
             reward_model=dict(debug_metrics=bool(self.agent.rew_end_model.debug_metrics)),
             reward_divisor=self.reward_divisor,
+            actor_init=self.actor_init or OmegaConf.select(cfg, "actor_critic.training.actor_init", default=None),
             budgets=dict(rew_end_model=OmegaConf.to_container(cfg.rew_end_model.training),
                          actor_critic=OmegaConf.to_container(cfg.actor_critic.training)),
             evaluation=evaluation_protocol(cfg.evaluation), source=self.source)
@@ -708,6 +715,33 @@ class TaskRewardScale:
     def __call__(self, infos: Any, rew: torch.Tensor) -> torch.Tensor:
         self.last_raw = rew.detach()
         return rew / self.divisor
+
+
+def load_exploration_actor(model: PMPOBeta, path: Path, member_sha256: str) -> Dict[str, Any]:
+    """actor_critic.training.actor_init: start the task policy from an exploration run's actor. path: the run's
+    checkpoints/state.pt or checkpoints/agent_versions/agent_epoch_N.pt, which must hold the milestone's own frozen
+    denoiser (same content hash: the policy the milestone's data was collected with at that point) and the same
+    controller settings. Only the actor is taken; its prior and initial snapshots start equal to it (kl_prior and
+    kl_initial measure movement away from it). The critic, slow critic, optimizers and update counter stay fresh: the
+    exploration critic valued the intrinsic reward. Returns the provenance record."""
+    if not path.is_file():
+        raise FileNotFoundError(f"actor_critic.training.actor_init: no exploration checkpoint at {path}")
+    state = torch.load(path, map_location="cpu", weights_only=False)
+    agent = state["agent"] if isinstance(state, dict) and "agent" in state else state
+    denoiser = {k[len("denoiser."):]: v for k, v in agent.items() if k.startswith("denoiser.")}
+    if not denoiser or state_sha256(denoiser) != member_sha256:
+        raise ValueError(f"actor_critic.training.actor_init: {path} does not hold this milestone's denoiser (another run "
+                         f"or epoch); its policy did not collect this milestone's data")
+    extra = agent.get("actor_critic._extra_state") or {}
+    if extra.get("controller") != controller_settings(model.cfg):
+        raise ValueError(f"actor_critic.training.actor_init: the exploration controller {extra.get('controller')} differs "
+                         f"from the downstream controller {controller_settings(model.cfg)}")
+    actor = {k[len("actor_critic.actor."):]: v for k, v in agent.items() if k.startswith("actor_critic.actor.")}
+    for module in (model.actor, model.prior_actor, model.initial_actor):
+        module.load_state_dict(actor)
+    updates = agent.get("actor_critic.updates")
+    return dict(path=str(path.resolve()), actor_sha256=state_sha256(actor), epoch=state.get("epoch"),
+                exploration_updates=None if updates is None else int(updates))
 
 
 def check_reward_divisor(value: Any) -> float:

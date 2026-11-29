@@ -4668,3 +4668,11 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   downstream (it was debug-only). `kl_prior` resets at every prior refresh; `kl_initial` shows the cumulative drift.
   Monitoring only: never in the loss, no random numbers. The default controller schema has 44 keys (was 43);
   the debug schema stays 148 (the key moved from debug/ to core/). Earlier runs have it only with debug metrics.
+- `actor_critic.training.actor_init` (default null): an exploration checkpoint (`<run>/checkpoints/state.pt` or
+  `checkpoints/agent_versions/agent_epoch_N.pt`) whose actor starts the downstream task policy
+  (`load_exploration_actor`). Refused unless the checkpoint's denoiser has the milestone's content hash (the policy
+  that collected the milestone's data) and its controller settings equal the downstream controller's. Only the actor
+  is taken; prior and initial snapshots start equal to it; critic, slow critic, optimizers and update counter stay
+  fresh. Recorded in the provenance (`actor_init`: path, actor hash, epoch, exploration updates). Tuning file
+  `real_env_advantage_weighted_div20_refresh100_entropy0p05_p2e_init` (Plan2Explore hopper, 100k: final checkpoint,
+  epoch 190).

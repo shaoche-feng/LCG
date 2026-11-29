@@ -2133,12 +2133,16 @@ CONTROL_TUNING = {"baseline": ("sign", 1.0, "imagination"), "advantage_weighted"
                   "real_env_advantage_weighted_div20_refresh100_entropy0p03": ("advantage_weighted", 20.0, "real"),
                   "real_env_advantage_weighted_div20_refresh100_entropy0p1": ("advantage_weighted", 20.0, "real"),
                   "real_env_advantage_weighted_div20_refresh50_entropy0p03": ("advantage_weighted", 20.0, "real"),
-                  "real_env_advantage_weighted_div20_refresh50_entropy0p1": ("advantage_weighted", 20.0, "real")}
+                  "real_env_advantage_weighted_div20_refresh50_entropy0p1": ("advantage_weighted", 20.0, "real"),
+                  "real_env_advantage_weighted_div20_refresh100_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "real")}
 # Further controller settings a configuration changes (name -> {key: value}).
 CONTROL_TUNING_EXTRA = {
     f"real_env_advantage_weighted_div20_refresh{refresh}_entropy{name}": {
         "agent.actor_critic.prior_refresh_interval": refresh, "agent.actor_critic.entropy_coef": entropy}
     for refresh in (100, 50) for name, entropy in (("0p03", 0.03), ("0p1", 0.1))}
+CONTROL_TUNING_EXTRA["real_env_advantage_weighted_div20_refresh100_entropy0p05_p2e_init"] = {
+    "agent.actor_critic.prior_refresh_interval": 100, "agent.actor_critic.entropy_coef": 0.05,
+    "actor_critic.training.actor_init": "outputs/plan2explore/hopper/seed_0/checkpoints/state.pt"}
 
 
 def test_control_tuning_configs_change_only_the_named_controller_settings(tmp_path, monkeypatch):
@@ -2207,3 +2211,37 @@ def test_real_policy_env_trains_the_controller_in_the_real_task_with_its_true_re
     # Configs from before the setting learned in imagination.
     saved = {"downstream": {"task_name": "stand"}}
     assert downstream_module.normalized_saved_config(saved)["downstream"]["policy_env"] == "imagination"
+
+
+# ---------------------------------------------------------------- actor initialization from exploration
+
+
+def test_actor_init_starts_the_task_policy_from_the_exploration_actor(tmp_path, monkeypatch):
+    """actor_critic.training.actor_init: the exploration checkpoint's actor (and only the actor) starts the task
+    policy; its prior and initial snapshots equal it; a checkpoint of another denoiser is refused."""
+    milestone = build_milestone(tmp_path / "m")
+    fresh = make_trainer(milestone, monkeypatch)
+    ac = fresh.agent.actor_critic
+    agent = {f"denoiser.{k}": v.cpu() for k, v in fresh.milestone.denoiser_state.items()}
+    agent.update({f"actor_critic.{k}": v for k, v in ac.state_dict().items()})
+    exploration_actor = {k: torch.randn_like(v) if v.is_floating_point() else v for k, v in ac.actor.state_dict().items()}
+    agent.update({f"actor_critic.actor.{k}": v for k, v in exploration_actor.items()})
+    checkpoint = tmp_path / "state.pt"
+    torch.save(dict(agent=agent, epoch=7), checkpoint)
+    shutil.rmtree(fresh._work_dir)
+
+    trainer = make_trainer(milestone, monkeypatch, extra=[f"actor_critic.training.actor_init={checkpoint.as_posix()}"])
+    model = trainer.agent.actor_critic
+    for module in (model.actor, model.prior_actor, model.initial_actor):
+        assert states_equal(module.state_dict(), exploration_actor)
+    assert states_equal(model.value.state_dict(), ac.value.state_dict())  # the critic stays fresh (same seed)
+    assert trainer.actor_init["epoch"] == 7 and trainer.provenance()["actor_init"]["path"] == str(checkpoint.resolve())
+    trainer.policy_update()
+    row = json.loads((trainer._work_dir / "metrics.jsonl").read_text().splitlines()[-1])
+    assert row["kl_initial"] == pytest.approx(row["kl_prior"])  # both measured from the exploration actor
+
+    other = dict(agent, **{k: v + 1 for k, v in agent.items() if k.startswith("denoiser.") and v.is_floating_point()})
+    torch.save(dict(agent=other), tmp_path / "other.pt")
+    with pytest.raises(ValueError, match="does not hold this milestone's denoiser"):
+        make_trainer(build_milestone(tmp_path / "m2"), monkeypatch,
+                     extra=[f"actor_critic.training.actor_init={(tmp_path / 'other.pt').as_posix()}"])
