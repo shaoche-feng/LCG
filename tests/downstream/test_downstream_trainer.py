@@ -2134,15 +2134,18 @@ CONTROL_TUNING = {"baseline": ("sign", 1.0, "imagination"), "advantage_weighted"
                   "real_env_advantage_weighted_div20_refresh100_entropy0p1": ("advantage_weighted", 20.0, "real"),
                   "real_env_advantage_weighted_div20_refresh50_entropy0p03": ("advantage_weighted", 20.0, "real"),
                   "real_env_advantage_weighted_div20_refresh50_entropy0p1": ("advantage_weighted", 20.0, "real"),
-                  "real_env_advantage_weighted_div20_refresh100_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "real")}
+                  "real_env_advantage_weighted_div20_refresh100_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "real"),
+                  "advantage_weighted_div20_refresh100_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "imagination")}
 # Further controller settings a configuration changes (name -> {key: value}).
 CONTROL_TUNING_EXTRA = {
     f"real_env_advantage_weighted_div20_refresh{refresh}_entropy{name}": {
         "agent.actor_critic.prior_refresh_interval": refresh, "agent.actor_critic.entropy_coef": entropy}
     for refresh in (100, 50) for name, entropy in (("0p03", 0.03), ("0p1", 0.1))}
-CONTROL_TUNING_EXTRA["real_env_advantage_weighted_div20_refresh100_entropy0p05_p2e_init"] = {
-    "agent.actor_critic.prior_refresh_interval": 100, "agent.actor_critic.entropy_coef": 0.05,
-    "actor_critic.training.actor_init": "outputs/plan2explore/hopper/seed_0/checkpoints/state.pt"}
+for _name in ("real_env_advantage_weighted_div20_refresh100_entropy0p05_p2e_init",
+              "advantage_weighted_div20_refresh100_entropy0p05_p2e_init"):
+    CONTROL_TUNING_EXTRA[_name] = {
+        "agent.actor_critic.prior_refresh_interval": 100, "agent.actor_critic.entropy_coef": 0.05,
+        "actor_critic.training.actor_init": "outputs/plan2explore/hopper/seed_0/checkpoints/state.pt"}
 
 
 def test_control_tuning_configs_change_only_the_named_controller_settings(tmp_path, monkeypatch):
