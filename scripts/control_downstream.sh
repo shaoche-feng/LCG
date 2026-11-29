@@ -4,22 +4,24 @@ set -euo pipefail
 # Downstream controller tuning: adapt one method's milestone (default: 100k) with a controller configuration
 # from config/control_tuning/<TUNING>.yaml. Same structure as pilot_downstream.sh. Run inside tmux.
 #
-#   GPU=0 LABEL=plan2explore RUN_GROUPS=hopper TASKS=stand TUNING=advantage_weighted bash scripts/control_downstream.sh
-#   GPU=1 LABEL=plan2explore RUN_GROUPS=hopper TASKS=stand TUNING=reward_div20 bash scripts/control_downstream.sh
+#   GPU=0 LABEL=plan2explore RUN_GROUPS=hopper TASKS=stand TUNING=hopper-stand/advantage_weighted bash scripts/control_downstream.sh
+#   GPU=1 LABEL=plan2explore RUN_GROUPS=hopper TASKS=stand TUNING=hopper-stand/reward_div20 bash scripts/control_downstream.sh
 #
 # LABEL       method whose exploration run is adapted (outputs/<LABEL>/<group>/seed_<EXPLORATION_SEED>), e.g.
 #             uniform | plan2explore | full-ensemble | laplace-ensemble | lcg | lcg-data-scaled | lcg-predictor |
 #             lcg-predictor-div5000
-# TUNING      a file name in config/control_tuning/ without .yaml (baseline, advantage_weighted, reward_div20, ...);
-#             passed as +control_tuning=<TUNING>, so each run's saved config.yaml records its settings
+# TUNING      a file in config/control_tuning/ without .yaml, by its path there: <folder>/<name> (configurations are
+#             grouped in folders by the task they were made for, e.g. hopper-stand/advantage_weighted_div20); passed
+#             as +control_tuning=<TUNING>, so each run's saved config.yaml records its settings. Outputs, logs and
+#             W&B names use <name> alone (file names are unique across the folders).
 # RUN_GROUPS  comma-separated task groups (below), e.g. hopper or hopper,acrobot (required)
 # TASKS       optional comma-separated task filter within those groups (default: every task of the group)
 # MILESTONE_STEPS  the milestone(s) to adapt, by collected steps (default 100000; e.g. "50000,100000")
 # Seeds default to 0; override with EXPLORATION_SEED and ADAPTATION_SEED.
 #
 # Outputs: a tuning run folder per method, configuration and group, never the original run folder:
-#   outputs/tuning/<LABEL>/<TUNING>/control_tuning.yaml           copy of the configuration (must stay the same)
-#   outputs/tuning/<LABEL>/<TUNING>/<group>/seed_<N>/
+#   outputs/tuning/<LABEL>/<name>/control_tuning.yaml             copy of the configuration (must stay the same)
+#   outputs/tuning/<LABEL>/<name>/<group>/seed_<N>/
 #       config   -> outputs/<LABEL>/<group>/seed_<N>/config        (symlink: the run's exploration identity)
 #       dataset  -> outputs/<LABEL>/<group>/seed_<N>/dataset       (symlink: the replay the milestones refer to)
 #       milestones/steps_<S>/                                      (hard links of the selected milestones' files)
@@ -43,7 +45,8 @@ GPU="${GPU:?Set GPU, e.g. 0 or 1}"
 PYTHON="${PYTHON:-python}"
 
 LABEL="${LABEL:?Set LABEL, e.g. plan2explore}"   # output label of the method (data/milestone.py OUTPUT_LABELS)
-TUNING="${TUNING:?Set TUNING to a file name in config/control_tuning (without .yaml)}"
+TUNING="${TUNING:?Set TUNING to a file in config/control_tuning (<folder>/<name>, without .yaml)}"
+TUNING_NAME="${TUNING##*/}"  # the file name: outputs, logs and W&B names
 RUN_GROUPS="${RUN_GROUPS:?Set RUN_GROUPS, e.g. hopper}"
 TASKS="${TASKS:-}"
 MILESTONE_STEPS="${MILESTONE_STEPS:-100000}"
@@ -54,7 +57,7 @@ TUNING_PROJECT_PREFIX="${TUNING_PROJECT_PREFIX:-control-tuning}"
 
 TUNING_FILE="$REPO_ROOT/config/control_tuning/$TUNING.yaml"
 SOURCE_ROOT="$REPO_ROOT/outputs/$LABEL"                 # the exploration runs (read only)
-OUTPUT_ROOT="$REPO_ROOT/outputs/tuning/$LABEL/$TUNING"  # this configuration's tuning run folders
+OUTPUT_ROOT="$REPO_ROOT/outputs/tuning/$LABEL/$TUNING_NAME"  # this configuration's tuning run folders
 LOG_ROOT="$REPO_ROOT/logs/control_tuning/$LABEL"
 
 # Computation and EGL rendering on the selected physical GPU.
@@ -88,7 +91,7 @@ milestone_name() {  # milestone_name <collected steps>  (data/milestone.py miles
 # -------------------------------------------------------------------
 if [[ ! -f "$TUNING_FILE" ]]; then
     printf 'No tuning configuration %s; available:\n' "$TUNING_FILE" >&2
-    ls "$REPO_ROOT/config/control_tuning" >&2
+    (cd "$REPO_ROOT/config/control_tuning" && find . -name '*.yaml' | sed 's|^[.]/||; s|[.]yaml$||' | sort) >&2
     exit 1
 fi
 
@@ -136,7 +139,7 @@ run_downstream() {
     printf '\n=== Downstream (%s): %s / %s ===\n' "$TUNING" "$group" "$task"
     printf 'Milestones: %s (steps %s)\nLog: %s\n' "$milestones_dir" "$MILESTONE_STEPS" "$log_file"
 
-    # One W&B run, named and grouped ${LABEL}-${TUNING}-${log_name}, shared by the selected milestones.
+    # One W&B run, named and grouped ${LABEL}-${TUNING_NAME}-${log_name}, shared by the selected milestones.
     "$PYTHON" -u src/downstream_main.py \
         "+control_tuning=$TUNING" \
         "initialization.milestones_dir=$milestones_dir" \
@@ -147,8 +150,8 @@ run_downstream() {
         "common.devices=$GPU" \
         wandb.mode=online \
         "wandb.project=${TUNING_PROJECT_PREFIX}-${group}-${task}" \
-        "wandb.group=${LABEL}-${TUNING}-${log_name}" \
-        "wandb.name=${LABEL}-${TUNING}-${log_name}" \
+        "wandb.group=${LABEL}-${TUNING_NAME}-${log_name}" \
+        "wandb.name=${LABEL}-${TUNING_NAME}-${log_name}" \
         > >(tee "$log_file") \
         2> >(tee "${log_file%.log}.stderr.log" >&2)
 }
@@ -237,7 +240,7 @@ mkdir -p "$LOG_ROOT"
 
 # Unique directory for this invocation's terminal logs.
 ATTEMPT_DIR="$(mktemp -d \
-    "$LOG_ROOT/$(date +%Y%m%d-%H%M%S)-${TUNING}-XXXXXX")"
+    "$LOG_ROOT/$(date +%Y%m%d-%H%M%S)-${TUNING_NAME}-XXXXXX")"
 cp -- "$TUNING_FILE" "$ATTEMPT_DIR/control_tuning.yaml"
 
 # Combined launcher logs: every message and every phase's output, stdout and stderr kept apart (both

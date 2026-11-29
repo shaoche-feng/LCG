@@ -4676,3 +4676,9 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   fresh. Recorded in the provenance (`actor_init`: path, actor hash, epoch, exploration updates). Tuning file
   `real_env_advantage_weighted_div20_refresh100_entropy0p05_p2e_init` (Plan2Explore hopper, 100k: final checkpoint,
   epoch 190).
+- Tuning files are grouped by the task they were made for: `config/control_tuning/hopper-stand/` (every earlier file,
+  including the two refresh-100 / entropy-0.05 P2E-init files also run on hop) and `config/control_tuning/hopper-hop/`
+  (the real-environment refresh x entropy grid: refresh 500 / 100 x entropy 0.01 / 0.05 / 0.1, P2E init).
+  `scripts/control_downstream.sh` takes `TUNING=<folder>/<name>`; outputs (`outputs/tuning/<LABEL>/<name>/`), logs and
+  W&B names use `<name>` alone, so existing outputs keep their paths; file names stay unique across the folders
+  (checked by the config test).

@@ -2193,12 +2193,15 @@ for _name, _refresh, _entropy in (("real_env_advantage_weighted_div20_refresh500
 
 
 def test_control_tuning_configs_change_only_the_named_controller_settings(tmp_path, monkeypatch):
-    names = sorted(p.stem for p in (ROOT / "config/control_tuning").glob("*.yaml"))
-    assert names == sorted(CONTROL_TUNING)
+    # Grouped in folders by the task they were made for; the file names (outputs, logs, W&B) stay unique.
+    folder = ROOT / "config/control_tuning"
+    paths = {p.stem: p.relative_to(folder).with_suffix("").as_posix() for p in folder.glob("**/*.yaml")}
+    assert len(paths) == len(list(folder.glob("**/*.yaml")))
+    assert sorted(paths) == sorted(CONTROL_TUNING)
     base = ["initialization.milestone_path=x", "downstream.task_name=stand"]
     reference = OmegaConf.to_container(compose("downstream", base))
     for name, (objective, divisor, policy_env) in CONTROL_TUNING.items():
-        cfg = compose("downstream", [*base, f"+control_tuning={name}"])
+        cfg = compose("downstream", [*base, f"+control_tuning={paths[name]}"])
         assert cfg.control_tuning.name == name and cfg.control_tuning.description
         assert (cfg.agent.actor_critic.actor_objective, cfg.actor_critic.training.reward_divisor,
                 cfg.downstream.policy_env) == (objective, divisor, policy_env)
@@ -2215,7 +2218,7 @@ def test_control_tuning_configs_change_only_the_named_controller_settings(tmp_pa
             expected.add("actor_critic.training.reward_divisor")
         assert set(changed) == expected, (name, changed)
     # A trainer takes the record: it is saved with the run's configuration.
-    trainer = make_trainer(build_milestone(tmp_path), monkeypatch, extra=["+control_tuning=advantage_weighted_div20"])
+    trainer = make_trainer(build_milestone(tmp_path), monkeypatch, extra=["+control_tuning=hopper-stand/advantage_weighted_div20"])
     saved = OmegaConf.load(trainer._work_dir / "config.yaml")
     assert saved.control_tuning.name == "advantage_weighted_div20" and trainer.reward_divisor == 20.0
     assert trainer.agent.actor_critic.cfg.actor_objective == "advantage_weighted"
