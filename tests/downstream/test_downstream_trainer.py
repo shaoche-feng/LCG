@@ -2131,13 +2131,14 @@ CONTROL_TUNING = {"baseline": ("sign", 1.0, "imagination"), "advantage_weighted"
                   "real_env_baseline": ("sign", 1.0, "real"),
                   "real_env_advantage_weighted_div20": ("advantage_weighted", 20.0, "real"),
                   "real_env_advantage_weighted_div20_refresh100_entropy0p03": ("advantage_weighted", 20.0, "real"),
-                  "real_env_advantage_weighted_div20_refresh100_entropy0p1": ("advantage_weighted", 20.0, "real")}
+                  "real_env_advantage_weighted_div20_refresh100_entropy0p1": ("advantage_weighted", 20.0, "real"),
+                  "real_env_advantage_weighted_div20_refresh50_entropy0p03": ("advantage_weighted", 20.0, "real"),
+                  "real_env_advantage_weighted_div20_refresh50_entropy0p1": ("advantage_weighted", 20.0, "real")}
 # Further controller settings a configuration changes (name -> {key: value}).
 CONTROL_TUNING_EXTRA = {
-    "real_env_advantage_weighted_div20_refresh100_entropy0p03": {"agent.actor_critic.prior_refresh_interval": 100,
-                                                                 "agent.actor_critic.entropy_coef": 0.03},
-    "real_env_advantage_weighted_div20_refresh100_entropy0p1": {"agent.actor_critic.prior_refresh_interval": 100,
-                                                                "agent.actor_critic.entropy_coef": 0.1}}
+    f"real_env_advantage_weighted_div20_refresh{refresh}_entropy{name}": {
+        "agent.actor_critic.prior_refresh_interval": refresh, "agent.actor_critic.entropy_coef": entropy}
+    for refresh in (100, 50) for name, entropy in (("0p03", 0.03), ("0p1", 0.1))}
 
 
 def test_control_tuning_configs_change_only_the_named_controller_settings(tmp_path, monkeypatch):
