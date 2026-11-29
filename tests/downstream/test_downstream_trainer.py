@@ -2150,7 +2150,8 @@ CONTROL_TUNING = {"baseline": ("sign", 1.0, "imagination"), "advantage_weighted"
                   "real_env_advantage_weighted_div20_refresh500_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "real"),
                   "real_env_advantage_weighted_div20_refresh500_entropy0p1_p2e_init": ("advantage_weighted", 20.0, "real"),
                   "real_env_advantage_weighted_div20_refresh100_entropy0p01_p2e_init": ("advantage_weighted", 20.0, "real"),
-                  "real_env_advantage_weighted_div20_refresh100_entropy0p1_p2e_init": ("advantage_weighted", 20.0, "real")}
+                  "real_env_advantage_weighted_div20_refresh100_entropy0p1_p2e_init": ("advantage_weighted", 20.0, "real"),
+                  "advantage_weighted_div20_refresh100_entropy0p1_p2e_init": ("advantage_weighted", 20.0, "imagination")}
 # Further controller settings a configuration changes (name -> {key: value}).
 CONTROL_TUNING_EXTRA = {
     f"real_env_advantage_weighted_div20_refresh{refresh}_entropy{name}": {
@@ -2183,7 +2184,8 @@ for _name, _refresh, _entropy in (("real_env_advantage_weighted_div20_refresh500
                                   ("real_env_advantage_weighted_div20_refresh500_entropy0p05_p2e_init", None, 0.05),
                                   ("real_env_advantage_weighted_div20_refresh500_entropy0p1_p2e_init", None, 0.1),
                                   ("real_env_advantage_weighted_div20_refresh100_entropy0p01_p2e_init", 100, None),
-                                  ("real_env_advantage_weighted_div20_refresh100_entropy0p1_p2e_init", 100, 0.1)):
+                                  ("real_env_advantage_weighted_div20_refresh100_entropy0p1_p2e_init", 100, 0.1),
+                                  ("advantage_weighted_div20_refresh100_entropy0p1_p2e_init", 100, 0.1)):
     CONTROL_TUNING_EXTRA[_name] = {
         "actor_critic.training.actor_init": "outputs/plan2explore/hopper/seed_0/checkpoints/state.pt"}
     if _refresh is not None:  # 500 is the default
