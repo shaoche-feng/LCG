@@ -1,0 +1,19 @@
+# @package _global_
+# Downstream controller tuning (scripts/control_downstream.sh, TUNING=<this file's name>).
+# Diagnostic: real_env_baseline.yaml with the advantage_weighted_div20.yaml controller (the best imagination result),
+# trained in the REAL task with its true reward instead of imagination.
+control_tuning:
+  name: real_env_advantage_weighted_div20
+  description: advantage_weighted (cap 5), reward_divisor 20, trained in the real environment with the true reward (diagnostic)
+
+downstream:
+  policy_env: real
+
+agent:
+  actor_critic:
+    actor_objective: advantage_weighted
+    advantage_weight_cap: 5.0
+
+actor_critic:
+  training:
+    reward_divisor: 20.0

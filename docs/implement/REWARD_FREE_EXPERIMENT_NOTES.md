@@ -4645,3 +4645,21 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   the record and the changed setting (divisor 20; advantage_weighted); outputs only under `outputs/tuning/`; the
   source run byte-identical; milestone files hard-linked (link count 3); refusals: existing output, changed tuning
   file, missing milestone, missing run, unsynced checkout.
+
+## Real-environment controller diagnostic (2026-11-29)
+
+- `downstream.policy_env` (default `imagination`): `real` trains the same downstream PMPO controller in the real task
+  with its true reward instead of imagination: same losses, optimizers, update count and batch shape
+  (`actor_critic.training.batch_size` real environments, each continued `imagination_horizon` steps per update;
+  episodes run on across updates and reset only at the time limit). No reward-model phase (the reward model stays
+  untrained); the reward reaches PMPO through the reward hook (`TaskRewardScale`, also applying `reward_divisor`).
+  Not resumable (the environments' state is not checkpointed). Saved configs without the key read as `imagination`.
+- `PMPOBeta.setup_real_training(env)`: one persistent `make_env_loop` over the real env, run inside the controller's
+  private RNG stream.
+- Tuning files: `real_env_baseline`, `real_env_advantage_weighted_div20`, and
+  `real_env_advantage_weighted_div20_refresh100_entropy0p03` / `..._entropy0p1` (prior refreshed every 100 updates,
+  `entropy_coef` 0.03 / 0.1).
+- Result on Plan2Explore hopper stand (100k milestone): real baseline 2.5, real advantage_weighted_div20 2.7 (30-episode
+  mean) vs 2.1 / 8.4 in imagination. In 3.2M real steps ~99% of the stand reward came in the first 30 steps after a
+  reset (upright random starts falling); no reward was ever collected from the floor: hopper stand is limited by
+  exploration, not by the world model. The real-environment critic shows no value overestimation.

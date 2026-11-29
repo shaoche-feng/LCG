@@ -47,6 +47,9 @@ downstream:
   task_name: ???
   seed: 0
   mode: train  # src/downstream_main.py: train | resume | evaluate; src/downstream_analysis.py: collect | compare
+  # Where the controller learns: imagination (the frozen world model with the learned reward) or real (diagnostic:
+  # the same controller, updates and batch shape in the real task with its true reward; no reward model; not resumable).
+  policy_env: imagination
 
 common:
   devices: 0  # GPU index or cpu

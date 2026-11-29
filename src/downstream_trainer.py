@@ -36,7 +36,7 @@ from data.milestone import (RETURN_CONVENTION, SUMMARY_FILE, check_evaluation_co
                             write_json)
 from data.utils import make_task_reward_collate
 from utils import physical_gpu_index
-from envs import DMControlEnv, TIME_LIMIT_ONLY_DOMAINS, WorldModelEnv
+from envs import DMControlEnv, TIME_LIMIT_ONLY_DOMAINS, WorldModelEnv, make_dm_control_env
 from models.pmpo_beta import (PMPOBeta, PMPOOptimizers, check_controller_state, controller_settings, metric_path,
                               reward_statistics)
 from utils import (Progress, check_same_packages, configure_opt, get_lr_sched, rng_state, save_atomically, say,
@@ -92,6 +92,8 @@ REWARD_DEBUG = dict(loss_total="loss_total", loss_end="loss_end", grad_norm="gra
                     prediction_mae="prediction_mae")
 # Actor objectives of the downstream controller: sign (default) or advantage_weighted (as the exploration presets).
 DOWNSTREAM_OBJECTIVES = ("sign", "advantage_weighted")
+# Where the controller learns (downstream.policy_env): imagination, or the real task (diagnostic).
+POLICY_ENVS = ("imagination", "real")
 # Controller metrics not published with the sign objective: advantage-weight statistics (always 0 or 1 there).
 # advantage_weighted publishes them (weights/clipped_fraction_<group>; the weight_* debug keys with debug metrics).
 UNPUBLISHED_POLICY_PREFIXES = ("weight_clipped_fraction_", "weight_mean_", "weight_max_", "weight_std_")
@@ -115,6 +117,14 @@ class DownstreamTrainer:
                              f"got {cfg.agent.actor_critic.actor_objective!r}")
         self.reward_divisor = check_reward_divisor(OmegaConf.select(cfg, "actor_critic.training.reward_divisor",
                                                                     default=1.0))
+        # downstream.policy_env: imagination (default; the world model and the learned reward) or real (diagnostic:
+        # the same controller trained in the real task with its true reward; no reward model; not resumable).
+        self.policy_env = OmegaConf.select(cfg, "downstream.policy_env", default="imagination")
+        if self.policy_env not in POLICY_ENVS:
+            raise ValueError(f"downstream.policy_env must be one of {POLICY_ENVS}, got {self.policy_env!r}")
+        if self.policy_env == "real" and resume:
+            raise ValueError("downstream.policy_env=real cannot be resumed (the real environments' state is not "
+                             "checkpointed); delete the work folder and rerun")
         task_name, seed = cfg.downstream.task_name, cfg.downstream.seed
         set_seed(seed)  # downstream randomness comes only from its own seed
         torch.backends.cudnn.deterministic = True
@@ -194,15 +204,26 @@ class DownstreamTrainer:
         # PMPO draws a fresh prompt iterator from its own RNG stream for every update.
         self.rl_env = WorldModelEnv(self.agent.denoiser, self.agent.rew_end_model, prompts,
                                     instantiate(cfg.world_model_env), sample_ends=False)
-        self.agent.actor_critic.setup_training(self.rl_env)
+        self._real_env = None
+        if self.policy_env == "real":
+            # actor_critic.training.batch_size real environments, each continued for imagination_horizon steps per
+            # update: the same batch shape as imagination. Reward: the environment's true task reward.
+            env = cfg.env.train
+            self._real_env = make_dm_control_env(c.batch_size, self._device, env.domain_name, [task_name], env.size,
+                                                 env.camera_id, env.action_repeat, env.time_limit)
+            self.agent.actor_critic.setup_real_training(self._real_env)
+        else:
+            self.agent.actor_critic.setup_training(self.rl_env)
         # actor_critic.training.reward_divisor: PMPO's returns use predicted task reward / divisor (the critic's
-        # targets and values shrink with it; both actor objectives ignore the scale). 1: no hook, as before.
+        # targets and values shrink with it; both actor objectives ignore the scale). 1: no hook, as before
+        # (the real environment always gives its reward through the hook).
         self._reward_scale = None
-        if self.reward_divisor != 1.0:
+        if self.reward_divisor != 1.0 or self.policy_env == "real":
             self._reward_scale = TaskRewardScale(self.reward_divisor)
             self.agent.actor_critic.set_intrinsic_reward_fn(self._reward_scale)
 
-        self.phase = "rew_end_model"  # then "actor_critic", then "done"
+        # then "actor_critic", then "done"; the real environment needs no reward model (it stays untrained)
+        self.phase = "actor_critic" if self.policy_env == "real" else "rew_end_model"
         self.num_updates = dict(rew_end_model=0, actor_critic=0)
         self.source = source_identity(Path(__file__).resolve().parents[1])
         self._wandb_next = 0  # the next W&B step to log (rows below it are on the W&B server)
@@ -238,7 +259,11 @@ class DownstreamTrainer:
         if self.phase == "rew_end_model":
             self.train_reward_model()
         if self.phase == "actor_critic":
-            self.train_policy()
+            try:
+                self.train_policy()
+            finally:
+                if self._real_env is not None:
+                    self._real_env.close()
         output_dir = self.save()
         if wandb.run is not None:
             wandb.summary["output"] = str(output_dir.resolve())
@@ -1269,6 +1294,11 @@ def normalized_saved_config(saved: Dict[str, Any]) -> Dict[str, Any]:
     training = (saved.get("actor_critic") or {}).get("training")
     if isinstance(training, dict):
         training.setdefault("reward_divisor", 1.0)
+    # Configs from before downstream.policy_env: the controller always learned in imagination.
+    # (Only a full downstream section, which always names its task, gets the default.)
+    downstream = saved.get("downstream")
+    if isinstance(downstream, dict) and "task_name" in downstream:
+        downstream.setdefault("policy_env", "imagination")
     return saved
 
 

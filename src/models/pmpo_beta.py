@@ -481,6 +481,16 @@ class PMPOBeta(nn.Module):
             raise ValueError("PMPO prototype requires num_workers_data_loaders=0 for exact prompt RNG")
         self.rl_env = rl_env
 
+    def setup_real_training(self, env):
+        """Diagnostic (downstream.policy_env=real): learn from the real environment instead of imagination.
+        Each update continues the same env loop for imagination_horizon steps (episodes run on across updates
+        and reset only at their time limit), so the losses see exactly the imagined batch's shape. The reward
+        must come from the intrinsic-reward hook (the true task reward, rescaled if needed)."""
+        if isinstance(env, WorldModelEnv):
+            raise ValueError("setup_real_training takes a real (TorchEnv) environment; use setup_training for imagination")
+        self.rl_env = env
+        self._real_loop = None
+
     def set_intrinsic_reward_fn(self, fn):
         self.intrinsic_reward_fn = fn
 
@@ -490,6 +500,11 @@ class PMPOBeta(nn.Module):
             raise RuntimeError("Call setup_training with WorldModelEnv first")
         # Each update starts a fresh prompt block: no hidden coroutine/prefetch
         # state survives checkpoint boundaries. Real prompts are conditioning only.
+        if not isinstance(self.rl_env, WorldModelEnv):  # setup_real_training: one persistent real-env loop
+            with self.imagination_rng():
+                if self._real_loop is None:
+                    self._real_loop = make_env_loop(self.rl_env, self, store_policy_observations=True)
+                return self._real_loop.send(self.cfg.imagination_horizon)
         with self.imagination_rng():
             self.rl_env.restart_initial_conditions()
             loop = make_env_loop(self.rl_env, self, store_policy_observations=True)
@@ -500,7 +515,7 @@ class PMPOBeta(nn.Module):
 
     def forward(self):
         c = self.cfg
-        if self.intrinsic_reward_fn is None and self.rl_env.rew_end_model is None:
+        if self.intrinsic_reward_fn is None and getattr(self.rl_env, "rew_end_model", None) is None:
             # Never train on the placeholder reward of a world model without a reward model.
             raise RuntimeError("PMPO has no reward source: set an intrinsic reward hook or a reward model")
         if not c.fixed_prior and self.updates.item() % c.prior_refresh_interval == 0:

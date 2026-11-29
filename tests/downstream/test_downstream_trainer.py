@@ -2125,8 +2125,19 @@ def test_reward_divisor_divides_the_rewards_pmpo_uses_and_logs_task_units(tmp_pa
 
 # ---------------------------------------------------------------- control tuning configurations
 
-CONTROL_TUNING = {"baseline": ("sign", 1.0), "advantage_weighted": ("advantage_weighted", 1.0),
-                  "reward_div20": ("sign", 20.0), "advantage_weighted_div20": ("advantage_weighted", 20.0)}
+CONTROL_TUNING = {"baseline": ("sign", 1.0, "imagination"), "advantage_weighted": ("advantage_weighted", 1.0, "imagination"),
+                  "reward_div20": ("sign", 20.0, "imagination"),
+                  "advantage_weighted_div20": ("advantage_weighted", 20.0, "imagination"),
+                  "real_env_baseline": ("sign", 1.0, "real"),
+                  "real_env_advantage_weighted_div20": ("advantage_weighted", 20.0, "real"),
+                  "real_env_advantage_weighted_div20_refresh100_entropy0p03": ("advantage_weighted", 20.0, "real"),
+                  "real_env_advantage_weighted_div20_refresh100_entropy0p1": ("advantage_weighted", 20.0, "real")}
+# Further controller settings a configuration changes (name -> {key: value}).
+CONTROL_TUNING_EXTRA = {
+    "real_env_advantage_weighted_div20_refresh100_entropy0p03": {"agent.actor_critic.prior_refresh_interval": 100,
+                                                                 "agent.actor_critic.entropy_coef": 0.03},
+    "real_env_advantage_weighted_div20_refresh100_entropy0p1": {"agent.actor_critic.prior_refresh_interval": 100,
+                                                                "agent.actor_critic.entropy_coef": 0.1}}
 
 
 def test_control_tuning_configs_change_only_the_named_controller_settings(tmp_path, monkeypatch):
@@ -2134,12 +2145,18 @@ def test_control_tuning_configs_change_only_the_named_controller_settings(tmp_pa
     assert names == sorted(CONTROL_TUNING)
     base = ["initialization.milestone_path=x", "downstream.task_name=stand"]
     reference = OmegaConf.to_container(compose("downstream", base))
-    for name, (objective, divisor) in CONTROL_TUNING.items():
+    for name, (objective, divisor, policy_env) in CONTROL_TUNING.items():
         cfg = compose("downstream", [*base, f"+control_tuning={name}"])
         assert cfg.control_tuning.name == name and cfg.control_tuning.description
-        assert (cfg.agent.actor_critic.actor_objective, cfg.actor_critic.training.reward_divisor) == (objective, divisor)
+        assert (cfg.agent.actor_critic.actor_objective, cfg.actor_critic.training.reward_divisor,
+                cfg.downstream.policy_env) == (objective, divisor, policy_env)
         changed = downstream_module.changed_settings(reference, OmegaConf.to_container(cfg))
         expected = {"control_tuning"}
+        if policy_env != "imagination":
+            expected.add("downstream.policy_env")
+        for key, value in CONTROL_TUNING_EXTRA.get(name, {}).items():
+            assert OmegaConf.select(cfg, key) == value, (name, key)
+            expected.add(key)
         if objective != "sign":
             expected.add("agent.actor_critic.actor_objective")
         if divisor != 1.0:
@@ -2156,3 +2173,36 @@ def test_control_tuning_configs_change_only_the_named_controller_settings(tmp_pa
         downstream_module.check_control_tuning(OmegaConf.create({"control_tuning": "reward_div20"}))
     downstream_module.check_control_tuning(OmegaConf.create({"control_tuning": {"name": "x", "description": "y"}}))
     downstream_module.check_control_tuning(OmegaConf.create({}))  # no tuning: the usual downstream runs
+
+
+# ---------------------------------------------------------------- real-environment diagnostic
+
+
+def test_real_policy_env_trains_the_controller_in_the_real_task_with_its_true_reward(tmp_path, monkeypatch):
+    """downstream.policy_env=real: no reward-model phase; each update continues batch_size real environments for
+    imagination_horizon steps (episodes run on across updates) and PMPO learns from their true task reward."""
+    trainer = make_trainer(build_milestone(tmp_path), monkeypatch,
+                           extra=["downstream.policy_env=real", "actor_critic.training.reward_divisor=4"])
+    try:
+        assert trainer.phase == "actor_critic" and trainer._real_env is not None
+        ac = trainer.agent.actor_critic
+        assert ac.rl_env is trainer._real_env and ac.intrinsic_reward_fn is trainer._reward_scale
+        first = None
+        for _ in range(2):
+            trainer.policy_update()
+            raw = trainer._reward_scale.last_raw
+            batch, horizon = trainer.cfg.actor_critic.training.batch_size, ac.cfg.imagination_horizon
+            assert raw.shape == (batch, horizon)
+            torch.testing.assert_close(ac.last_reward, raw / 4)
+            first = first if first is not None else ac._real_loop
+        assert ac._real_loop is first  # one persistent loop: no reset between updates
+        assert trainer.num_updates == dict(rew_end_model=0, actor_critic=2)
+    finally:
+        trainer._real_env.close()
+    rows = [json.loads(line) for line in (trainer._work_dir / "metrics.jsonl").read_text().splitlines()]
+    assert [r["phase"] for r in rows] == ["actor_critic", "actor_critic"]
+    with pytest.raises(ValueError, match="policy_env must be one of"):
+        make_trainer(build_milestone(tmp_path / "bad"), monkeypatch, extra=["downstream.policy_env=dream"])
+    # Configs from before the setting learned in imagination.
+    saved = {"downstream": {"task_name": "stand"}}
+    assert downstream_module.normalized_saved_config(saved)["downstream"]["policy_env"] == "imagination"

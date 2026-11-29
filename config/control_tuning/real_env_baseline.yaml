@@ -1,0 +1,12 @@
+# @package _global_
+# Downstream controller tuning (scripts/control_downstream.sh, TUNING=<this file's name>).
+# Diagnostic: is the poor imagination result a world-model problem? The baseline controller (sign objective,
+# divisor 1) with the same updates, batch shape (actor_critic.training.batch_size envs x imagination_horizon steps per
+# update) and monitoring, trained in the REAL task with its true reward instead of imagination. Learns well here
+# -> the world model / reward model is the bottleneck; fails here too -> the controller itself is.
+control_tuning:
+  name: real_env_baseline
+  description: baseline controller trained in the real environment with the true reward (diagnostic)
+
+downstream:
+  policy_env: real
