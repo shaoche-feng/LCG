@@ -2135,7 +2135,11 @@ CONTROL_TUNING = {"baseline": ("sign", 1.0, "imagination"), "advantage_weighted"
                   "real_env_advantage_weighted_div20_refresh50_entropy0p03": ("advantage_weighted", 20.0, "real"),
                   "real_env_advantage_weighted_div20_refresh50_entropy0p1": ("advantage_weighted", 20.0, "real"),
                   "real_env_advantage_weighted_div20_refresh100_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "real"),
-                  "advantage_weighted_div20_refresh100_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "imagination")}
+                  "advantage_weighted_div20_refresh100_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "imagination"),
+                  "sign_refresh500_p2e_init": ("sign", 1.0, "imagination"),
+                  "sign_refresh500_p2e_init_div20": ("sign", 20.0, "imagination"),
+                  "advantage_weighted_refresh500_p2e_init": ("advantage_weighted", 1.0, "imagination"),
+                  "advantage_weighted_refresh500_p2e_init_div20": ("advantage_weighted", 20.0, "imagination")}
 # Further controller settings a configuration changes (name -> {key: value}).
 CONTROL_TUNING_EXTRA = {
     f"real_env_advantage_weighted_div20_refresh{refresh}_entropy{name}": {
@@ -2145,6 +2149,10 @@ for _name in ("real_env_advantage_weighted_div20_refresh100_entropy0p05_p2e_init
               "advantage_weighted_div20_refresh100_entropy0p05_p2e_init"):
     CONTROL_TUNING_EXTRA[_name] = {
         "agent.actor_critic.prior_refresh_interval": 100, "agent.actor_critic.entropy_coef": 0.05,
+        "actor_critic.training.actor_init": "outputs/plan2explore/hopper/seed_0/checkpoints/state.pt"}
+for _name in ("sign_refresh500_p2e_init", "sign_refresh500_p2e_init_div20", "advantage_weighted_refresh500_p2e_init",
+              "advantage_weighted_refresh500_p2e_init_div20"):  # refresh 500 and entropy 0.01 are the defaults
+    CONTROL_TUNING_EXTRA[_name] = {
         "actor_critic.training.actor_init": "outputs/plan2explore/hopper/seed_0/checkpoints/state.pt"}
 
 
