@@ -2143,7 +2143,9 @@ CONTROL_TUNING = {"baseline": ("sign", 1.0, "imagination"), "advantage_weighted"
                   "advantage_weighted_div20_refresh100_entropy0p01_p2e_init": ("advantage_weighted", 20.0, "imagination"),
                   "advantage_weighted_div20_refresh500_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "imagination"),
                   "sign_div20_refresh100_entropy0p05_p2e_init": ("sign", 20.0, "imagination"),
-                  "advantage_weighted_div20_refresh50_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "imagination")}
+                  "advantage_weighted_div20_refresh50_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "imagination"),
+                  "advantage_weighted_div20_refresh500_entropy0p05_p2e_init_steps20000": ("advantage_weighted", 20.0, "imagination"),
+                  "advantage_weighted_div20_refresh500_entropy0p1_p2e_init": ("advantage_weighted", 20.0, "imagination")}
 # Further controller settings a configuration changes (name -> {key: value}).
 CONTROL_TUNING_EXTRA = {
     f"real_env_advantage_weighted_div20_refresh{refresh}_entropy{name}": {
@@ -2168,6 +2170,10 @@ for _name, _refresh, _entropy in (("advantage_weighted_div20_refresh100_entropy0
         CONTROL_TUNING_EXTRA[_name]["agent.actor_critic.prior_refresh_interval"] = _refresh
     if _entropy is not None:  # 0.01 is the default
         CONTROL_TUNING_EXTRA[_name]["agent.actor_critic.entropy_coef"] = _entropy
+CONTROL_TUNING_EXTRA["advantage_weighted_div20_refresh500_entropy0p05_p2e_init_steps20000"] = {
+    **CONTROL_TUNING_EXTRA["advantage_weighted_div20_refresh500_entropy0p05_p2e_init"], "actor_critic.training.steps": 20000}
+CONTROL_TUNING_EXTRA["advantage_weighted_div20_refresh500_entropy0p1_p2e_init"] = {
+    **CONTROL_TUNING_EXTRA["advantage_weighted_div20_refresh500_entropy0p05_p2e_init"], "agent.actor_critic.entropy_coef": 0.1}
 
 
 def test_control_tuning_configs_change_only_the_named_controller_settings(tmp_path, monkeypatch):
