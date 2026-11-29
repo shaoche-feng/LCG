@@ -1,0 +1,22 @@
+# @package _global_
+# Downstream controller tuning (scripts/control_downstream.sh, TUNING=<this file's name>).
+# Imagination (the milestone's world model and learned reward), starting from the Plan2Explore hopper exploration
+# actor (final checkpoint, epoch 190 = the 100k milestone; verified against the milestone's denoiser; critic fresh).
+# The refresh-100 / entropy-0.05 setting with the prior refreshed every 50 updates (faster refresh).
+# Actor objective advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 50, entropy_coef 0.05.
+# Only for LABEL=plan2explore RUN_GROUPS=hopper with the 100k milestone.
+control_tuning:
+  name: advantage_weighted_div20_refresh50_entropy0p05_p2e_init
+  description: imagination; advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 50, entropy_coef 0.05; actor initialized from the Plan2Explore hopper exploration actor
+
+agent:
+  actor_critic:
+    actor_objective: advantage_weighted
+    advantage_weight_cap: 5.0
+    prior_refresh_interval: 50
+    entropy_coef: 0.05
+
+actor_critic:
+  training:
+    reward_divisor: 20.0
+    actor_init: outputs/plan2explore/hopper/seed_0/checkpoints/state.pt

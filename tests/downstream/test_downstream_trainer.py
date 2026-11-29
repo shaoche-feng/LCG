@@ -2139,7 +2139,11 @@ CONTROL_TUNING = {"baseline": ("sign", 1.0, "imagination"), "advantage_weighted"
                   "sign_refresh500_p2e_init": ("sign", 1.0, "imagination"),
                   "sign_refresh500_p2e_init_div20": ("sign", 20.0, "imagination"),
                   "advantage_weighted_refresh500_p2e_init": ("advantage_weighted", 1.0, "imagination"),
-                  "advantage_weighted_refresh500_p2e_init_div20": ("advantage_weighted", 20.0, "imagination")}
+                  "advantage_weighted_refresh500_p2e_init_div20": ("advantage_weighted", 20.0, "imagination"),
+                  "advantage_weighted_div20_refresh100_entropy0p01_p2e_init": ("advantage_weighted", 20.0, "imagination"),
+                  "advantage_weighted_div20_refresh500_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "imagination"),
+                  "sign_div20_refresh100_entropy0p05_p2e_init": ("sign", 20.0, "imagination"),
+                  "advantage_weighted_div20_refresh50_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "imagination")}
 # Further controller settings a configuration changes (name -> {key: value}).
 CONTROL_TUNING_EXTRA = {
     f"real_env_advantage_weighted_div20_refresh{refresh}_entropy{name}": {
@@ -2154,6 +2158,16 @@ for _name in ("sign_refresh500_p2e_init", "sign_refresh500_p2e_init_div20", "adv
               "advantage_weighted_refresh500_p2e_init_div20"):  # refresh 500 and entropy 0.01 are the defaults
     CONTROL_TUNING_EXTRA[_name] = {
         "actor_critic.training.actor_init": "outputs/plan2explore/hopper/seed_0/checkpoints/state.pt"}
+for _name, _refresh, _entropy in (("advantage_weighted_div20_refresh100_entropy0p01_p2e_init", 100, None),
+                                  ("advantage_weighted_div20_refresh500_entropy0p05_p2e_init", None, 0.05),
+                                  ("sign_div20_refresh100_entropy0p05_p2e_init", 100, 0.05),
+                                  ("advantage_weighted_div20_refresh50_entropy0p05_p2e_init", 50, 0.05)):
+    CONTROL_TUNING_EXTRA[_name] = {
+        "actor_critic.training.actor_init": "outputs/plan2explore/hopper/seed_0/checkpoints/state.pt"}
+    if _refresh is not None:  # 500 is the default
+        CONTROL_TUNING_EXTRA[_name]["agent.actor_critic.prior_refresh_interval"] = _refresh
+    if _entropy is not None:  # 0.01 is the default
+        CONTROL_TUNING_EXTRA[_name]["agent.actor_critic.entropy_coef"] = _entropy
 
 
 def test_control_tuning_configs_change_only_the_named_controller_settings(tmp_path, monkeypatch):
