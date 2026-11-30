@@ -63,7 +63,14 @@ LOG_ROOT="$REPO_ROOT/logs/control_tuning/$LABEL"
 # Computation and EGL rendering on the selected physical GPU.
 export CUDA_VISIBLE_DEVICES="$GPU"
 export MUJOCO_GL=egl
-export MUJOCO_EGL_DEVICE_ID="$GPU"
+if [[ -n "${SLURM_JOB_ID:-}" ]]; then
+    # Under Slurm (e.g. nano5, GPU=$CUDA_VISIBLE_DEVICES) EGL numbers the node's GPUs in its own order, so EGL device
+    # <GPU> can be a GPU outside the job's allocation: on nano5 the first evaluation then aborted (SIGABRT) on every
+    # node but one. Unpinned, dm_control uses the first EGL device that initializes: the job's own GPU.
+    unset MUJOCO_EGL_DEVICE_ID
+else
+    export MUJOCO_EGL_DEVICE_ID="$GPU"
+fi
 export OMP_NUM_THREADS=1
 export PYTHONUNBUFFERED=1
 

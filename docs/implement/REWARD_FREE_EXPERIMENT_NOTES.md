@@ -4713,3 +4713,7 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   `real_adv_div20_refresh500_entropy0p05_p2e_init_{gamma0p995,horizon20}_acrobot` (the refresh-500 / entropy-0.05
   run fell from 54.5 at its first monitoring evaluation to 7.1 on swingup: the swing-up reward lies beyond 10-decision
   rollouts and gamma 0.985).
+- `scripts/control_downstream.sh` under Slurm (`SLURM_JOB_ID` set, e.g. nano5): `MUJOCO_EGL_DEVICE_ID` is left unset,
+  so dm_control renders on the first EGL device that initializes (the job's own GPU). Pinned to `$GPU`
+  (= the job's `CUDA_VISIBLE_DEVICES`, usually 0), EGL's device numbering differs from Slurm's, and on nano5 the first
+  evaluation aborted (exit -6, no message) on every node but hgpn03. Outside Slurm nothing changes.
