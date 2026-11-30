@@ -5,7 +5,7 @@
 # Actor objective advantage_weighted, reward_divisor 1.0, prior refreshed every 500 updates (default), entropy_coef 0.01 (default).
 # Only for LABEL=plan2explore RUN_GROUPS=hopper with the 100k milestone.
 control_tuning:
-  name: advantage_weighted_refresh500_p2e_init
+  name: adv_refresh500_p2e_init
   description: imagination; actor_objective advantage_weighted (cap 5), reward_divisor 1.0, prior_refresh_interval 500, entropy_coef 0.01; actor initialized from the Plan2Explore hopper exploration actor
 
 agent:

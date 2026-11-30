@@ -2125,67 +2125,70 @@ def test_reward_divisor_divides_the_rewards_pmpo_uses_and_logs_task_units(tmp_pa
 
 # ---------------------------------------------------------------- control tuning configurations
 
-CONTROL_TUNING = {"baseline": ("sign", 1.0, "imagination"), "advantage_weighted": ("advantage_weighted", 1.0, "imagination"),
+CONTROL_TUNING = {"baseline": ("sign", 1.0, "imagination"), "adv": ("advantage_weighted", 1.0, "imagination"),
                   "reward_div20": ("sign", 20.0, "imagination"),
-                  "advantage_weighted_div20": ("advantage_weighted", 20.0, "imagination"),
-                  "real_env_baseline": ("sign", 1.0, "real"),
-                  "real_env_advantage_weighted_div20": ("advantage_weighted", 20.0, "real"),
-                  "real_env_advantage_weighted_div20_refresh100_entropy0p03": ("advantage_weighted", 20.0, "real"),
-                  "real_env_advantage_weighted_div20_refresh100_entropy0p1": ("advantage_weighted", 20.0, "real"),
-                  "real_env_advantage_weighted_div20_refresh50_entropy0p03": ("advantage_weighted", 20.0, "real"),
-                  "real_env_advantage_weighted_div20_refresh50_entropy0p1": ("advantage_weighted", 20.0, "real"),
-                  "real_env_advantage_weighted_div20_refresh100_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "real"),
-                  "advantage_weighted_div20_refresh100_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "imagination"),
+                  "adv_div20": ("advantage_weighted", 20.0, "imagination"),
+                  "real_baseline": ("sign", 1.0, "real"),
+                  "real_adv_div20": ("advantage_weighted", 20.0, "real"),
+                  "real_adv_div20_refresh100_entropy0p03": ("advantage_weighted", 20.0, "real"),
+                  "real_adv_div20_refresh100_entropy0p1": ("advantage_weighted", 20.0, "real"),
+                  "real_adv_div20_refresh50_entropy0p03": ("advantage_weighted", 20.0, "real"),
+                  "real_adv_div20_refresh50_entropy0p1": ("advantage_weighted", 20.0, "real"),
+                  "real_adv_div20_refresh100_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "real"),
+                  "adv_div20_refresh100_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "imagination"),
                   "sign_refresh500_p2e_init": ("sign", 1.0, "imagination"),
                   "sign_refresh500_p2e_init_div20": ("sign", 20.0, "imagination"),
-                  "advantage_weighted_refresh500_p2e_init": ("advantage_weighted", 1.0, "imagination"),
-                  "advantage_weighted_refresh500_p2e_init_div20": ("advantage_weighted", 20.0, "imagination"),
-                  "advantage_weighted_div20_refresh100_entropy0p01_p2e_init": ("advantage_weighted", 20.0, "imagination"),
-                  "advantage_weighted_div20_refresh500_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "imagination"),
+                  "adv_refresh500_p2e_init": ("advantage_weighted", 1.0, "imagination"),
+                  "adv_refresh500_p2e_init_div20": ("advantage_weighted", 20.0, "imagination"),
+                  "adv_div20_refresh100_entropy0p01_p2e_init": ("advantage_weighted", 20.0, "imagination"),
+                  "adv_div20_refresh500_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "imagination"),
                   "sign_div20_refresh100_entropy0p05_p2e_init": ("sign", 20.0, "imagination"),
-                  "advantage_weighted_div20_refresh50_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "imagination"),
-                  "advantage_weighted_div20_refresh500_entropy0p05_p2e_init_steps20000": ("advantage_weighted", 20.0, "imagination"),
-                  "advantage_weighted_div20_refresh500_entropy0p1_p2e_init": ("advantage_weighted", 20.0, "imagination"),
-                  "real_env_advantage_weighted_div20_refresh500_entropy0p01_p2e_init": ("advantage_weighted", 20.0, "real"),
-                  "real_env_advantage_weighted_div20_refresh500_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "real"),
-                  "real_env_advantage_weighted_div20_refresh500_entropy0p1_p2e_init": ("advantage_weighted", 20.0, "real"),
-                  "real_env_advantage_weighted_div20_refresh100_entropy0p01_p2e_init": ("advantage_weighted", 20.0, "real"),
-                  "real_env_advantage_weighted_div20_refresh100_entropy0p1_p2e_init": ("advantage_weighted", 20.0, "real"),
-                  "advantage_weighted_div20_refresh100_entropy0p1_p2e_init": ("advantage_weighted", 20.0, "imagination")}
+                  "adv_div20_refresh50_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "imagination"),
+                  "adv_div20_refresh500_entropy0p05_p2e_init_steps20000": ("advantage_weighted", 20.0, "imagination"),
+                  "adv_div20_refresh500_entropy0p1_p2e_init": ("advantage_weighted", 20.0, "imagination"),
+                  "real_adv_div20_refresh500_entropy0p01_p2e_init": ("advantage_weighted", 20.0, "real"),
+                  "real_adv_div20_refresh500_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "real"),
+                  "real_adv_div20_refresh500_entropy0p1_p2e_init": ("advantage_weighted", 20.0, "real"),
+                  "real_adv_div20_refresh100_entropy0p01_p2e_init": ("advantage_weighted", 20.0, "real"),
+                  "real_adv_div20_refresh100_entropy0p1_p2e_init": ("advantage_weighted", 20.0, "real"),
+                  "adv_div20_refresh100_entropy0p1_p2e_init": ("advantage_weighted", 20.0, "imagination"),
+                  "real_adv_div20_refresh100_entropy0p05_p2e_init_steps20000": ("advantage_weighted", 20.0, "real")}
 # Further controller settings a configuration changes (name -> {key: value}).
 CONTROL_TUNING_EXTRA = {
-    f"real_env_advantage_weighted_div20_refresh{refresh}_entropy{name}": {
+    f"real_adv_div20_refresh{refresh}_entropy{name}": {
         "agent.actor_critic.prior_refresh_interval": refresh, "agent.actor_critic.entropy_coef": entropy}
     for refresh in (100, 50) for name, entropy in (("0p03", 0.03), ("0p1", 0.1))}
-for _name in ("real_env_advantage_weighted_div20_refresh100_entropy0p05_p2e_init",
-              "advantage_weighted_div20_refresh100_entropy0p05_p2e_init"):
+for _name in ("real_adv_div20_refresh100_entropy0p05_p2e_init",
+              "adv_div20_refresh100_entropy0p05_p2e_init"):
     CONTROL_TUNING_EXTRA[_name] = {
         "agent.actor_critic.prior_refresh_interval": 100, "agent.actor_critic.entropy_coef": 0.05,
         "actor_critic.training.actor_init": "outputs/plan2explore/hopper/seed_0/checkpoints/state.pt"}
-for _name in ("sign_refresh500_p2e_init", "sign_refresh500_p2e_init_div20", "advantage_weighted_refresh500_p2e_init",
-              "advantage_weighted_refresh500_p2e_init_div20"):  # refresh 500 and entropy 0.01 are the defaults
+for _name in ("sign_refresh500_p2e_init", "sign_refresh500_p2e_init_div20", "adv_refresh500_p2e_init",
+              "adv_refresh500_p2e_init_div20"):  # refresh 500 and entropy 0.01 are the defaults
     CONTROL_TUNING_EXTRA[_name] = {
         "actor_critic.training.actor_init": "outputs/plan2explore/hopper/seed_0/checkpoints/state.pt"}
-for _name, _refresh, _entropy in (("advantage_weighted_div20_refresh100_entropy0p01_p2e_init", 100, None),
-                                  ("advantage_weighted_div20_refresh500_entropy0p05_p2e_init", None, 0.05),
+for _name, _refresh, _entropy in (("adv_div20_refresh100_entropy0p01_p2e_init", 100, None),
+                                  ("adv_div20_refresh500_entropy0p05_p2e_init", None, 0.05),
                                   ("sign_div20_refresh100_entropy0p05_p2e_init", 100, 0.05),
-                                  ("advantage_weighted_div20_refresh50_entropy0p05_p2e_init", 50, 0.05)):
+                                  ("adv_div20_refresh50_entropy0p05_p2e_init", 50, 0.05)):
     CONTROL_TUNING_EXTRA[_name] = {
         "actor_critic.training.actor_init": "outputs/plan2explore/hopper/seed_0/checkpoints/state.pt"}
     if _refresh is not None:  # 500 is the default
         CONTROL_TUNING_EXTRA[_name]["agent.actor_critic.prior_refresh_interval"] = _refresh
     if _entropy is not None:  # 0.01 is the default
         CONTROL_TUNING_EXTRA[_name]["agent.actor_critic.entropy_coef"] = _entropy
-CONTROL_TUNING_EXTRA["advantage_weighted_div20_refresh500_entropy0p05_p2e_init_steps20000"] = {
-    **CONTROL_TUNING_EXTRA["advantage_weighted_div20_refresh500_entropy0p05_p2e_init"], "actor_critic.training.steps": 20000}
-CONTROL_TUNING_EXTRA["advantage_weighted_div20_refresh500_entropy0p1_p2e_init"] = {
-    **CONTROL_TUNING_EXTRA["advantage_weighted_div20_refresh500_entropy0p05_p2e_init"], "agent.actor_critic.entropy_coef": 0.1}
-for _name, _refresh, _entropy in (("real_env_advantage_weighted_div20_refresh500_entropy0p01_p2e_init", None, None),
-                                  ("real_env_advantage_weighted_div20_refresh500_entropy0p05_p2e_init", None, 0.05),
-                                  ("real_env_advantage_weighted_div20_refresh500_entropy0p1_p2e_init", None, 0.1),
-                                  ("real_env_advantage_weighted_div20_refresh100_entropy0p01_p2e_init", 100, None),
-                                  ("real_env_advantage_weighted_div20_refresh100_entropy0p1_p2e_init", 100, 0.1),
-                                  ("advantage_weighted_div20_refresh100_entropy0p1_p2e_init", 100, 0.1)):
+CONTROL_TUNING_EXTRA["adv_div20_refresh500_entropy0p05_p2e_init_steps20000"] = {
+    **CONTROL_TUNING_EXTRA["adv_div20_refresh500_entropy0p05_p2e_init"], "actor_critic.training.steps": 20000}
+CONTROL_TUNING_EXTRA["real_adv_div20_refresh100_entropy0p05_p2e_init_steps20000"] = {
+    **CONTROL_TUNING_EXTRA["real_adv_div20_refresh100_entropy0p05_p2e_init"], "actor_critic.training.steps": 20000}
+CONTROL_TUNING_EXTRA["adv_div20_refresh500_entropy0p1_p2e_init"] = {
+    **CONTROL_TUNING_EXTRA["adv_div20_refresh500_entropy0p05_p2e_init"], "agent.actor_critic.entropy_coef": 0.1}
+for _name, _refresh, _entropy in (("real_adv_div20_refresh500_entropy0p01_p2e_init", None, None),
+                                  ("real_adv_div20_refresh500_entropy0p05_p2e_init", None, 0.05),
+                                  ("real_adv_div20_refresh500_entropy0p1_p2e_init", None, 0.1),
+                                  ("real_adv_div20_refresh100_entropy0p01_p2e_init", 100, None),
+                                  ("real_adv_div20_refresh100_entropy0p1_p2e_init", 100, 0.1),
+                                  ("adv_div20_refresh100_entropy0p1_p2e_init", 100, 0.1)):
     CONTROL_TUNING_EXTRA[_name] = {
         "actor_critic.training.actor_init": "outputs/plan2explore/hopper/seed_0/checkpoints/state.pt"}
     if _refresh is not None:  # 500 is the default
@@ -2220,9 +2223,9 @@ def test_control_tuning_configs_change_only_the_named_controller_settings(tmp_pa
             expected.add("actor_critic.training.reward_divisor")
         assert set(changed) == expected, (name, changed)
     # A trainer takes the record: it is saved with the run's configuration.
-    trainer = make_trainer(build_milestone(tmp_path), monkeypatch, extra=["+control_tuning=hopper-stand/advantage_weighted_div20"])
+    trainer = make_trainer(build_milestone(tmp_path), monkeypatch, extra=["+control_tuning=hopper-stand/adv_div20"])
     saved = OmegaConf.load(trainer._work_dir / "config.yaml")
-    assert saved.control_tuning.name == "advantage_weighted_div20" and trainer.reward_divisor == 20.0
+    assert saved.control_tuning.name == "adv_div20" and trainer.reward_divisor == 20.0
     assert trainer.agent.actor_critic.cfg.actor_objective == "advantage_weighted"
     # A checkout without config/control_tuning/: Hydra makes +control_tuning=<name> the plain string <name> (a
     # missing file in an existing group is Hydra's own error). Refused, never trained with the default controller.

@@ -4,14 +4,14 @@ set -euo pipefail
 # Downstream controller tuning: adapt one method's milestone (default: 100k) with a controller configuration
 # from config/control_tuning/<TUNING>.yaml. Same structure as pilot_downstream.sh. Run inside tmux.
 #
-#   GPU=0 LABEL=plan2explore RUN_GROUPS=hopper TASKS=stand TUNING=hopper-stand/advantage_weighted bash scripts/control_downstream.sh
+#   GPU=0 LABEL=plan2explore RUN_GROUPS=hopper TASKS=stand TUNING=hopper-stand/adv bash scripts/control_downstream.sh
 #   GPU=1 LABEL=plan2explore RUN_GROUPS=hopper TASKS=stand TUNING=hopper-stand/reward_div20 bash scripts/control_downstream.sh
 #
 # LABEL       method whose exploration run is adapted (outputs/<LABEL>/<group>/seed_<EXPLORATION_SEED>), e.g.
 #             uniform | plan2explore | full-ensemble | laplace-ensemble | lcg | lcg-data-scaled | lcg-predictor |
 #             lcg-predictor-div5000
 # TUNING      a file in config/control_tuning/ without .yaml, by its path there: <folder>/<name> (configurations are
-#             grouped in folders by the task they were made for, e.g. hopper-stand/advantage_weighted_div20); passed
+#             grouped in folders by the task they were made for, e.g. hopper-stand/adv_div20); passed
 #             as +control_tuning=<TUNING>, so each run's saved config.yaml records its settings. Outputs, logs and
 #             W&B names use <name> alone (file names are unique across the folders).
 # RUN_GROUPS  comma-separated task groups (below), e.g. hopper or hopper,acrobot (required)

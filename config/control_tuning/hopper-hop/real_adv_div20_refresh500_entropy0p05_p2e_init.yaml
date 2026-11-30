@@ -1,13 +1,13 @@
 # @package _global_
 # Downstream controller tuning (scripts/control_downstream.sh, TUNING=<this file's name>).
 # Diagnostic (real environment, true reward), one cell of the prior-refresh x entropy grid run in the real task before
-# imagination: advantage_weighted (cap 5), reward_divisor 20, prior refreshed every 500 updates, entropy_coef 0.1.
+# imagination: advantage_weighted (cap 5), reward_divisor 20, prior refreshed every 500 updates, entropy_coef 0.05.
 # The task policy starts from the Plan2Explore hopper exploration actor (final checkpoint, epoch 190 = the 100k
 # milestone; verified against the milestone's denoiser); the critic stays fresh. Task-independent (stand, hop).
 # Only for LABEL=plan2explore RUN_GROUPS=hopper with the 100k milestone.
 control_tuning:
-  name: real_env_advantage_weighted_div20_refresh500_entropy0p1_p2e_init
-  description: real environment; advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 500, entropy_coef 0.1; actor initialized from the Plan2Explore hopper exploration actor (diagnostic)
+  name: real_adv_div20_refresh500_entropy0p05_p2e_init
+  description: real environment; advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 500, entropy_coef 0.05; actor initialized from the Plan2Explore hopper exploration actor (diagnostic)
 
 downstream:
   policy_env: real
@@ -17,7 +17,7 @@ agent:
     actor_objective: advantage_weighted
     advantage_weight_cap: 5.0
     prior_refresh_interval: 500
-    entropy_coef: 0.1
+    entropy_coef: 0.05
 
 actor_critic:
   training:

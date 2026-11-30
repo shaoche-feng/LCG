@@ -5,7 +5,7 @@
 # acrobot runs show one-sided or near-zero advantage regimes (advantage std ~0.0005-0.005, KL to prior ~0.0003)
 # where the policy barely moves; weighting by |A| / mean |A| lets the informative samples dominate.
 control_tuning:
-  name: advantage_weighted
+  name: adv
   description: agent.actor_critic.actor_objective=advantage_weighted (cap 5)
 
 agent:

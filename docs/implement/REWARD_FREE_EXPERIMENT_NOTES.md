@@ -4695,3 +4695,8 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   `LCGPredictorConfig`); the variant preset `lcg_predictor_100k_div5000` (identical now) is removed. Existing runs keep
   their saved settings; a resume with a different divisor is refused, as before. Runs explored at 5000 before this
   change are under the label `lcg-predictor-div5000`.
+- Tuning files renamed (2026-11-30): `advantage_weighted` → `adv` and a leading `real_env_` → `real_` in every
+  file name and `control_tuning.name` (e.g. `real_env_advantage_weighted_div20_refresh100_entropy0p05_p2e_init` →
+  `real_adv_div20_refresh100_entropy0p05_p2e_init`, `advantage_weighted` → `adv`); settings unchanged (the actor
+  objective value stays `advantage_weighted`). Outputs (`outputs/tuning/<LABEL>/<name>/`), logs and W&B runs made
+  before keep the old names; a renamed configuration launches into a new folder.

@@ -1,12 +1,12 @@
 # @package _global_
 # Downstream controller tuning (scripts/control_downstream.sh, TUNING=<this file's name>).
-# Diagnostic (real environment, true reward): real_env_advantage_weighted_div20.yaml with a prior refreshed every
-# 100 updates instead of 500 and a larger entropy bonus (0.1 instead of 0.01). In that run the policy entropy
+# Diagnostic (real environment, true reward): real_adv_div20.yaml with a prior refreshed every
+# 50 updates instead of 500 and a larger entropy bonus (0.1 instead of 0.01). In that run the policy entropy
 # collapsed (2.2 -> 0.3) and no reward was ever found from the floor; this tests whether keeping the policy
 # exploratory lets the controller learn to stand up.
 control_tuning:
-  name: real_env_advantage_weighted_div20_refresh100_entropy0p1
-  description: advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 100, entropy_coef 0.1, real environment (diagnostic)
+  name: real_adv_div20_refresh50_entropy0p1
+  description: advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 50, entropy_coef 0.1, real environment (diagnostic)
 
 downstream:
   policy_env: real
@@ -15,7 +15,7 @@ agent:
   actor_critic:
     actor_objective: advantage_weighted
     advantage_weight_cap: 5.0
-    prior_refresh_interval: 100
+    prior_refresh_interval: 50
     entropy_coef: 0.1
 
 actor_critic:

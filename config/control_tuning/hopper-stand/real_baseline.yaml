@@ -5,7 +5,7 @@
 # update) and monitoring, trained in the REAL task with its true reward instead of imagination. Learns well here
 # -> the world model / reward model is the bottleneck; fails here too -> the controller itself is.
 control_tuning:
-  name: real_env_baseline
+  name: real_baseline
   description: baseline controller trained in the real environment with the true reward (diagnostic)
 
 downstream:
