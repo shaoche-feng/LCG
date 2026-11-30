@@ -25,7 +25,7 @@ def test_lcg_100k_preset_resolves_the_agreed_settings():
     assert (lcg.theta_s.expected_num_tensors, lcg.theta_s.expected_dim) == (10, 217_664)
     assert (lcg.candidate_num_mc, lcg.candidate_chunk_size) == (5, 32)
     assert (lcg.precision_reference_size, lcg.precision_num_mc, lcg.damping, lcg.beta) == (320, 3, 1e-4, 1.0)
-    assert lcg.reward_scaling_settings() == dict(mode="data_scaled", fixed_divisor=100.0, data_reference_steps=5500)
+    assert lcg.reward_scaling_settings() == dict(mode="data_scaled", fixed_divisor=1000.0, data_reference_steps=5500)
     assert (lcg.reference_num_prompts, lcg.rms_enabled) == (None, False)
     assert (cfg.actor_critic.training.steps_first_epoch, cfg.actor_critic.training.steps_per_epoch) == (200, 200)
     # The environment, replay budget, denoiser and PMPO schedules, milestones and models match

@@ -4682,3 +4682,16 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   `scripts/control_downstream.sh` takes `TUNING=<folder>/<name>`; outputs (`outputs/tuning/<LABEL>/<name>/`), logs and
   W&B names use `<name>` alone, so existing outputs keep their paths; file names stay unique across the folders
   (checked by the config test).
+
+## Exploration reward divisors against critic clipping (2026-11-30)
+
+- In the 100k exploration runs the critic's value gradient (norm cap 10) was clipped on 90–93% of updates for LCG
+  data-scaled (`fixed_divisor` 100: scaled reward 0.40–0.46 per step, gradient norm median 53–66) and 90–94% for the
+  LCG predictor at 500 (0.41–0.46, median 50–72); Plan2Explore, full ensemble and Laplace: 0–1%. The predictor at 5000
+  (0.041–0.046 per step) had none (median 0.5–0.6, p99 under 5), as Plan2Explore (0.038–0.039).
+- `config/experiment/lcg_100k.yaml`: `fixed_divisor` 100 → 1000 (expected ~0.04 per step; relaunch label
+  `lcg-data-scaled-div1000`).
+- LCG predictor default `fixed_divisor` 500 → 5000 (`config/intrinsic_reward/LCG_predictor.yaml` and
+  `LCGPredictorConfig`); the variant preset `lcg_predictor_100k_div5000` (identical now) is removed. Existing runs keep
+  their saved settings; a resume with a different divisor is refused, as before. Runs explored at 5000 before this
+  change are under the label `lcg-predictor-div5000`.

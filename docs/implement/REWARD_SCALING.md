@@ -27,7 +27,7 @@ Keys are under `intrinsic_reward.` (`LCGConfig`, `src/intrinsic_reward/lcg/lifec
 - **`LCGConfig`:** `reward_scaling=None`, `fixed_divisor=None`, `data_reference_steps=None`, `reference_num_prompts=None`, `rms_enabled=True`, `rms_alpha=1.0`, `rms_ema_decay=0.99`, `rms_eps=1e-8`.
   - `reward_scaling=None` resolves to `rms` if `rms_enabled` is true and to `none` otherwise. Saved configs from before the field existed keep that meaning.
 - **`config/intrinsic_reward/lcg.yaml`** (since 2026-11-05 the production LCG settings): `reward_scaling: reference`, `reference_num_prompts: 32`, `fixed_divisor: null`, `data_reference_steps: null`, `rms_enabled: false`. These keys use ordinary launch overrides, without `+`. Before 2026-11-05 this group was RMS and the `walker_lcg_100k` preset selected reference scaling.
-- **Preset `config/experiment/lcg_100k.yaml`:** on branch `reward_free_experiment_analysis`, sets data scaling over the group's reference scaling: `reward_scaling: data_scaled`, `fixed_divisor: 100`, `data_reference_steps: 5500`, `reference_num_prompts: null` (with the advantage-weighted controller). On `lcg-reward-scaling`, and in the 100k pilot (`8bbe180`), it set no scaling, so runs used the group's reference scaling. The 200 PMPO updates in the first and every later epoch come from `config/exploration.yaml`, shared by all learned methods.
+- **Preset `config/experiment/lcg_100k.yaml`:** on branch `reward_free_experiment_analysis`, sets data scaling over the group's reference scaling: `reward_scaling: data_scaled`, `fixed_divisor: 1000` (100 until 2026-11-30: the critic's value gradient was clipped on ~90% of updates), `data_reference_steps: 5500`, `reference_num_prompts: null` (with the advantage-weighted controller). On `lcg-reward-scaling`, and in the 100k pilot (`8bbe180`), it set no scaling, so runs used the group's reference scaling. The 200 PMPO updates in the first and every later epoch come from `config/exploration.yaml`, shared by all learned methods.
 - **Scope:** `data_scaled` and `reference` exist for LCG only. The ensemble accepts `fixed`, `rms` and `none`; Laplace and Plan2Explore accept `fixed` and `none`.
 
 ### Data-scaled
@@ -70,14 +70,14 @@ Keys are under `intrinsic_reward.` (`LCGConfig`, `src/intrinsic_reward/lcg/lifec
 
 ## Selected setting for new LCG experiments
 
-**Selected on branch `reward_free_experiment_analysis`:** the `lcg_100k` preset sets `reward_scaling=data_scaled` with `fixed_divisor=100` and `data_reference_steps=5500`, for the Walker and Hopper reruns. The divisor is 100 at the first refresh (N = 5,500) and 5.5 at N = 100,000. This uses 200 PMPO updates per epoch, including the first (`actor_critic.training.steps_first_epoch=200`, `steps_per_epoch=200`); everything else is the preset's. The group default `lcg.yaml` still selects reference scaling with 32 prompts. The 100k pilot and `lcg-reward-scaling` use that reference setting (the earlier selection below).
+**Selected on branch `reward_free_experiment_analysis`:** the `lcg_100k` preset sets `reward_scaling=data_scaled` with `fixed_divisor=1000` and `data_reference_steps=5500`. The divisor is 1000 at the first refresh (N = 5,500) and 55 at N = 100,000. The Walker, Hopper and Cartpole reruns (labels `lcg-data-scaled`) used `fixed_divisor=100` (100 → 5.5). This uses 200 PMPO updates per epoch, including the first (`actor_critic.training.steps_first_epoch=200`, `steps_per_epoch=200`); everything else is the preset's. The group default `lcg.yaml` still selects reference scaling with 32 prompts. The 100k pilot and `lcg-reward-scaling` use that reference setting (the earlier selection below).
 
 Hydra composition on this branch:
 
 | Configuration | `reward_scaling` settings | PMPO updates, first epoch / later epochs |
 | --- | --- | --- |
 | `exploration.yaml` alone (group `lcg.yaml`) | `reference`, 32 prompts (`rms` before 2026-11-05) | 200 / 200 (5,000 / 400 before the shared 100k schedule) |
-| `+experiment=lcg_100k` (maintained preset) | `data_scaled`, `fixed_divisor` 100, `data_reference_steps` 5,500 (`reference`, 32 prompts, on `lcg-reward-scaling` and in the 100k pilot) | 200 / 200 |
+| `+experiment=lcg_100k` (maintained preset) | `data_scaled`, `fixed_divisor` 1000 (100 until 2026-11-30), `data_reference_steps` 5,500 (`reference`, 32 prompts, on `lcg-reward-scaling` and in the 100k pilot) | 200 / 200 |
 | historical scaling test / continuation (explicit launch overrides) | `reference`, 32 prompts | 200 / 200 |
 
 A launch that adds `reward_scaling=reference` on top of the preset must also set `fixed_divisor=null` and `data_reference_steps=null`. `LCGConfig` rejects mode keys that do not belong to the selected mode.

@@ -84,7 +84,7 @@ def test_config_group_and_preset():
     assert (cfg.tau_squared, cfg.prior_precision, cfg.curvature_backend, cfg.curvature_num_transitions,
             cfg.curvature_scaling) == (1.0, 1.0, "closed_form", None, "full_replay")
     assert (cfg.scorer_backend, cfg.num_probes, cfg.score_dtype, cfg.allow_tf32) == ("exact_trace", 5, "float32", False)
-    assert cfg.reward_scaling_settings() == dict(method="lcg_predictor", mode="data_scaled", fixed_divisor=500.0,
+    assert cfg.reward_scaling_settings() == dict(method="lcg_predictor", mode="data_scaled", fixed_divisor=5000.0,
                                                  data_reference_steps=5500)
     preset = compose(["+experiment=lcg_predictor_100k"])
     OmegaConf.resolve(preset)
@@ -437,12 +437,12 @@ def test_float64_scoring_agrees_with_float32(tmp_path, backend):
 
 
 def test_default_data_scaled_divisor_values():
-    # Defaults: divisor = 500 * 5500 / replay_steps.
+    # Defaults: divisor = 5000 * 5500 / replay_steps.
     lp = make_lcgp(curvature_num_transitions=None)
-    assert (lp.cfg.reward_scaling, lp.cfg.fixed_divisor, lp.cfg.data_reference_steps) == ("data_scaled", 500.0, 5500)
-    assert lp.divisor(5_500) == 500.0
-    assert lp.divisor(6_000) == pytest.approx(458.3333333333333, rel=1e-12)
-    assert lp.divisor(100_000) == pytest.approx(27.5, rel=1e-12)
+    assert (lp.cfg.reward_scaling, lp.cfg.fixed_divisor, lp.cfg.data_reference_steps) == ("data_scaled", 5000.0, 5500)
+    assert lp.divisor(5_500) == 5000.0
+    assert lp.divisor(6_000) == pytest.approx(4583.333333333333, rel=1e-12)
+    assert lp.divisor(100_000) == pytest.approx(275.0, rel=1e-12)
 
 
 @pytest.mark.parametrize("mode,divisor", [("data_scaled", 2.0 * 50 / 21), ("fixed", 2.0), ("none", None)])

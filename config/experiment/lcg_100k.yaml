@@ -19,9 +19,10 @@ agent:
 
 # Data scaling (docs/implement/REWARD_SCALING.md): policy reward = raw / d with
 # d = fixed_divisor * data_reference_steps / N, N the replay size at each refresh. Anchored at the
-# first refresh's replay (5,000 initial + 500 steps), where it equals raw / 100.
+# first refresh's replay (5,000 initial + 500 steps), where it equals raw / 1000 (100 until 2026-11-30, when the
+# critic's value gradient was clipped on ~90% of updates).
 intrinsic_reward:
   reward_scaling: data_scaled
-  fixed_divisor: 100
+  fixed_divisor: 1000
   data_reference_steps: 5500
   reference_num_prompts: null

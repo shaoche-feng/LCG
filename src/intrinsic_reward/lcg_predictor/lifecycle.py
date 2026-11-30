@@ -99,7 +99,7 @@ class LCGPredictorConfig:
     # Policy reward: data_scaled raw / (fixed_divisor * data_reference_steps / replay steps); fixed raw /
     # fixed_divisor; none raw. The divisor is frozen per round.
     reward_scaling: str = "data_scaled"
-    fixed_divisor: Optional[float] = 500.0
+    fixed_divisor: Optional[float] = 5000.0
     data_reference_steps: Optional[int] = 5500
 
     def __post_init__(self) -> None:

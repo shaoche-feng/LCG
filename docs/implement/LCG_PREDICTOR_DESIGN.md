@@ -78,7 +78,7 @@ The divisor is frozen per round, and raw and scaled values are logged separately
 | `none` | raw |
 
 - Under `full_replay` scaling, h_D grows roughly linearly with N, so raw scores shrink as about 1/N. Data scaling is LCG's existing correction for this (`REWARD_SCALING.md`).
-- The defaults (fixed_divisor 500, data_reference_steps 5,500; 2026-11-26) give a divisor of 500 at the first 100k-schedule refresh and 27.5 at 100k, about 0.4 per step in the bounded pilot. With fixed_divisor 1 (the earlier default) the scaled reward was about 200 per step and the critic could not follow.
+- The defaults (fixed_divisor 5000, data_reference_steps 5,500; 2026-11-30) give a divisor of 5000 at the first 100k-schedule refresh and 275 at 100k, about 0.04–0.05 per step over the 100k walker and cartpole runs (as Plan2Explore's), with no critic value-gradient clipping. The earlier default 500 (2026-11-26) gave about 0.4 per step and clipped the critic (norm cap 10) on about 90–96% of updates; with fixed_divisor 1 the scaled reward was about 200 per step and the critic could not follow.
 
 ## Lifecycle (per epoch)
 
@@ -147,6 +147,6 @@ Refreshes are atomic within an epoch, and checkpoints are written at epoch bound
 | Bayesian model | `tau_squared` 1.0, `prior_precision` 1.0 |
 | Curvature | `curvature_backend` closed_form, `curvature_num_transitions` null (full replay), `curvature_block_size` 8192, `curvature_scaling` full_replay (subset only), `curvature_chunk_size` 64, `autograd_output_chunk` 128, `autograd_sample_chunk` 4 |
 | Scoring | `scorer_backend` exact_trace, `num_probes` 5 and `bank_seed` 0 (both `jvp_bank` only), `score_dtype` float32, `allow_tf32` false, `candidate_chunk_size` 1024 |
-| Reward | `reward_scaling` data_scaled, `fixed_divisor` 500.0, `data_reference_steps` 5500 |
+| Reward | `reward_scaling` data_scaled, `fixed_divisor` 5000.0, `data_reference_steps` 5500 |
 
 All values are working placeholders. The training budget follows Plan2Explore, and τ², λ and the reward scale are untuned.
