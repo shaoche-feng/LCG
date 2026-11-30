@@ -4705,3 +4705,11 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   cartpole-balance, cartpole-swingup and walker (suffix: the group with `_`). Settings of the hopper refresh-500 /
   entropy-0.05 file; `actor_init` is the group's own Plan2Explore actor (`outputs/plan2explore/<group>/seed_0/
   checkpoints/state.pt`, epoch 190), since the init check requires the actor that collected the milestone.
+- `actor_init` no longer compares the imagination horizon (2026-11-30): `load_exploration_actor` still requires the
+  milestone's denoiser and the same actor distribution, slow critic and imagination history, but a downstream horizon
+  other than the exploration run's (10) is accepted, since the horizon sets the rollout length the actor trains on, not
+  what its weights mean. The provenance record keeps it (`actor_init.exploration_horizon`). Resume checks
+  (`check_controller_state`) still compare the horizon. First use: acrobot real-environment diagnostics
+  `real_adv_div20_refresh500_entropy0p05_p2e_init_{gamma0p995,horizon20}_acrobot` (the refresh-500 / entropy-0.05
+  run fell from 54.5 at its first monitoring evaluation to 7.1 on swingup: the swing-up reward lies beyond 10-decision
+  rollouts and gamma 0.985).

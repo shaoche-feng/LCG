@@ -1,0 +1,30 @@
+# @package _global_
+# Downstream controller tuning (scripts/control_downstream.sh, TUNING=acrobot/<this file's name>).
+# Diagnostic (real environment, true reward): acrobot/real_adv_div20_refresh500_entropy0p05_p2e_init_acrobot with
+# rollouts of 20 decisions (0.4 s) instead of 10; gamma 0.985 unchanged. The exploration actor was trained at
+# horizon 10; actor_init does not compare the horizon. Acrobot's swing-up reward comes only after several seconds of pumping, beyond the 10-decision rollouts
+# (0.2 s at action repeat 2) and gamma 0.985 (~67 decisions, ~1.3 s). advantage_weighted (cap 5), reward_divisor 20,
+# prior refreshed every 500 updates (default), entropy_coef 0.05; the task policy starts from the Plan2Explore
+# acrobot exploration actor (final checkpoint, epoch 190); the critic stays fresh. Only for LABEL=plan2explore
+# RUN_GROUPS=acrobot with the 100k milestone.
+control_tuning:
+  name: real_adv_div20_refresh500_entropy0p05_p2e_init_horizon20_acrobot
+  description: real environment; advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 500, entropy_coef 0.05, horizon 20; actor initialized from the Plan2Explore acrobot exploration actor (diagnostic)
+
+downstream:
+  policy_env: real
+
+world_model_env:
+  horizon: 20  # agent.actor_critic.imagination_horizon follows it (the real rollout length too)
+
+agent:
+  actor_critic:
+    actor_objective: advantage_weighted
+    advantage_weight_cap: 5.0
+    prior_refresh_interval: 500
+    entropy_coef: 0.05
+
+actor_critic:
+  training:
+    reward_divisor: 20.0
+    actor_init: outputs/plan2explore/acrobot/seed_0/checkpoints/state.pt

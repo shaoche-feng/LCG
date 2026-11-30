@@ -2160,7 +2160,9 @@ CONTROL_TUNING = {"baseline": ("sign", 1.0, "imagination"), "adv": ("advantage_w
                   "adv_div20_refresh500_entropy0p05_p2e_init_acrobot": ("advantage_weighted", 20.0, "imagination"),
                   "adv_div20_refresh500_entropy0p05_p2e_init_cartpole_balance": ("advantage_weighted", 20.0, "imagination"),
                   "adv_div20_refresh500_entropy0p05_p2e_init_cartpole_swingup": ("advantage_weighted", 20.0, "imagination"),
-                  "adv_div20_refresh500_entropy0p05_p2e_init_walker": ("advantage_weighted", 20.0, "imagination")}
+                  "adv_div20_refresh500_entropy0p05_p2e_init_walker": ("advantage_weighted", 20.0, "imagination"),
+                  "real_adv_div20_refresh500_entropy0p05_p2e_init_gamma0p995_acrobot": ("advantage_weighted", 20.0, "real"),
+                  "real_adv_div20_refresh500_entropy0p05_p2e_init_horizon20_acrobot": ("advantage_weighted", 20.0, "real")}
 # Further controller settings a configuration changes (name -> {key: value}).
 CONTROL_TUNING_EXTRA = {
     f"real_adv_div20_refresh{refresh}_entropy{name}": {
@@ -2196,6 +2198,10 @@ for _name, _group in (("real_adv_div20_refresh500_entropy0p05_p2e_init_acrobot",
     CONTROL_TUNING_EXTRA[_name] = {"agent.actor_critic.entropy_coef": 0.05,
                                    "actor_critic.training.actor_init": f"outputs/plan2explore/{_group}/seed_0/checkpoints/state.pt"}
     CONTROL_TUNING_EXTRA[_name.removeprefix("real_")] = CONTROL_TUNING_EXTRA[_name]  # the imagination counterpart
+CONTROL_TUNING_EXTRA["real_adv_div20_refresh500_entropy0p05_p2e_init_gamma0p995_acrobot"] = {
+    **CONTROL_TUNING_EXTRA["real_adv_div20_refresh500_entropy0p05_p2e_init_acrobot"], "agent.actor_critic.gamma": 0.995}
+CONTROL_TUNING_EXTRA["real_adv_div20_refresh500_entropy0p05_p2e_init_horizon20_acrobot"] = {
+    **CONTROL_TUNING_EXTRA["real_adv_div20_refresh500_entropy0p05_p2e_init_acrobot"], "world_model_env.horizon": 20}
 CONTROL_TUNING_EXTRA["adv_div20_refresh500_entropy0p1_p2e_init"] = {
     **CONTROL_TUNING_EXTRA["adv_div20_refresh500_entropy0p05_p2e_init"], "agent.actor_critic.entropy_coef": 0.1}
 for _name, _refresh, _entropy in (("real_adv_div20_refresh500_entropy0p01_p2e_init", None, None),
@@ -2309,6 +2315,21 @@ def test_actor_init_starts_the_task_policy_from_the_exploration_actor(tmp_path, 
     trainer.policy_update()
     row = json.loads((trainer._work_dir / "metrics.jsonl").read_text().splitlines()[-1])
     assert row["kl_initial"] == pytest.approx(row["kl_prior"])  # both measured from the exploration actor
+    horizon = trainer.agent.actor_critic.cfg.imagination_horizon
+    assert trainer.actor_init["exploration_horizon"] == horizon
+
+    # Another imagination horizon is accepted (it sets the rollout length, not what the actor's weights mean);
+    # any other controller setting is still refused.
+    shutil.rmtree(trainer._work_dir)
+    longer = make_trainer(milestone, monkeypatch, extra=[f"actor_critic.training.actor_init={checkpoint.as_posix()}",
+                                                         f"world_model_env.horizon={2 * horizon}"])
+    assert longer.agent.actor_critic.cfg.imagination_horizon == 2 * horizon
+    assert longer.actor_init["exploration_horizon"] == horizon
+    assert states_equal(longer.agent.actor_critic.actor.state_dict(), exploration_actor)
+    shutil.rmtree(longer._work_dir)
+    with pytest.raises(ValueError, match="differs from the downstream controller"):
+        make_trainer(milestone, monkeypatch, extra=[f"actor_critic.training.actor_init={checkpoint.as_posix()}",
+                                                    "agent.actor_critic.imagination_history=replay_prompt"])
 
     other = dict(agent, **{k: v + 1 for k, v in agent.items() if k.startswith("denoiser.") and v.is_floating_point()})
     torch.save(dict(agent=other), tmp_path / "other.pt")
