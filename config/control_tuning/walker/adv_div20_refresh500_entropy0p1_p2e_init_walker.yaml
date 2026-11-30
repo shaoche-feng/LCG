@@ -1,0 +1,23 @@
+# @package _global_
+# Downstream controller tuning (scripts/control_downstream.sh, TUNING=walker/<this file's name>).
+# Imagination (the milestone's world model and learned reward): cell refresh 500 x entropy 0.1 of the walker imagination grid (prior_refresh_interval
+# {100, 500} x entropy_coef {0.01, 0.05, 0.1}; the refresh-500 / entropy-0.05 cell is
+# walker/adv_div20_refresh500_entropy0p05_p2e_init_walker).
+# advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 500, entropy_coef 0.1; the task policy
+# starts from the Plan2Explore walker exploration actor (final checkpoint, epoch 190 = the 100k milestone); the critic
+# stays fresh. Only for LABEL=plan2explore RUN_GROUPS=walker with the 100k milestone.
+control_tuning:
+  name: adv_div20_refresh500_entropy0p1_p2e_init_walker
+  description: imagination; advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 500, entropy_coef 0.1; actor initialized from the Plan2Explore walker exploration actor
+
+agent:
+  actor_critic:
+    actor_objective: advantage_weighted
+    advantage_weight_cap: 5.0
+    prior_refresh_interval: 500
+    entropy_coef: 0.1
+
+actor_critic:
+  training:
+    reward_divisor: 20.0
+    actor_init: outputs/plan2explore/walker/seed_0/checkpoints/state.pt

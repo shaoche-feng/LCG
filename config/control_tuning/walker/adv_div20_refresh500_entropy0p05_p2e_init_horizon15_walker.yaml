@@ -1,0 +1,26 @@
+# @package _global_
+# Downstream controller tuning (scripts/control_downstream.sh, TUNING=walker/<this file's name>).
+# Imagination (the milestone's world model and learned reward): walker/adv_div20_refresh500_entropy0p05_p2e_init_walker with imagined rollouts of 15 decisions instead
+# of 10 (horizon arm of the walker imagination grid: shorter rollouts compound less world-model error, longer ones
+# see further). The exploration actor was trained at horizon 10; actor_init does not compare the horizon.
+# advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 500, entropy_coef 0.05; the task policy
+# starts from the Plan2Explore walker exploration actor (final checkpoint, epoch 190 = the 100k milestone); the critic
+# stays fresh. Only for LABEL=plan2explore RUN_GROUPS=walker with the 100k milestone.
+control_tuning:
+  name: adv_div20_refresh500_entropy0p05_p2e_init_horizon15_walker
+  description: imagination; advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 500, entropy_coef 0.05, horizon 15; actor initialized from the Plan2Explore walker exploration actor
+
+world_model_env:
+  horizon: 15  # agent.actor_critic.imagination_horizon follows it
+
+agent:
+  actor_critic:
+    actor_objective: advantage_weighted
+    advantage_weight_cap: 5.0
+    prior_refresh_interval: 500
+    entropy_coef: 0.05
+
+actor_critic:
+  training:
+    reward_divisor: 20.0
+    actor_init: outputs/plan2explore/walker/seed_0/checkpoints/state.pt

@@ -4717,3 +4717,9 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   so dm_control renders on the first EGL device that initializes (the job's own GPU). Pinned to `$GPU`
   (= the job's `CUDA_VISIBLE_DEVICES`, usually 0), EGL's device numbering differs from Slurm's, and on nano5 the first
   evaluation aborted (exit -6, no message) on every node but hgpn03. Outside Slurm nothing changes.
+- Walker imagination grid (2026-11-30), `config/control_tuning/walker/adv_div20_refresh{R}_entropy{E}_p2e_init[_horizon{H}]_walker`:
+  prior_refresh_interval {100, 500} x entropy_coef {0.01, 0.05, 0.1}, plus horizons 5 and 15 at refresh 500 /
+  entropy 0.05; all advantage_weighted (cap 5), reward_divisor 20, Plan2Explore walker actor_init, 10k updates, on
+  stand / walk / run. The refresh-500 / entropy-0.05 / horizon-10 cell is the existing
+  `adv_div20_refresh500_entropy0p05_p2e_init_walker` (imagination stand 614.1, run 129.6, against 957.6 / 380.3 for its
+  real-environment counterpart).

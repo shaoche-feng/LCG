@@ -2162,7 +2162,10 @@ CONTROL_TUNING = {"baseline": ("sign", 1.0, "imagination"), "adv": ("advantage_w
                   "adv_div20_refresh500_entropy0p05_p2e_init_cartpole_swingup": ("advantage_weighted", 20.0, "imagination"),
                   "adv_div20_refresh500_entropy0p05_p2e_init_walker": ("advantage_weighted", 20.0, "imagination"),
                   "real_adv_div20_refresh500_entropy0p05_p2e_init_gamma0p995_acrobot": ("advantage_weighted", 20.0, "real"),
-                  "real_adv_div20_refresh500_entropy0p05_p2e_init_horizon20_acrobot": ("advantage_weighted", 20.0, "real")}
+                  "real_adv_div20_refresh500_entropy0p05_p2e_init_horizon20_acrobot": ("advantage_weighted", 20.0, "real"),
+                  **{f"adv_div20_refresh{_r}_entropy{_e}_p2e_init{_h}_walker": ("advantage_weighted", 20.0, "imagination")
+                     for _r, _e, _h in ((100, "0p01", ""), (100, "0p05", ""), (100, "0p1", ""), (500, "0p01", ""),
+                                        (500, "0p1", ""), (500, "0p05", "_horizon5"), (500, "0p05", "_horizon15"))}}
 # Further controller settings a configuration changes (name -> {key: value}).
 CONTROL_TUNING_EXTRA = {
     f"real_adv_div20_refresh{refresh}_entropy{name}": {
@@ -2202,6 +2205,18 @@ CONTROL_TUNING_EXTRA["real_adv_div20_refresh500_entropy0p05_p2e_init_gamma0p995_
     **CONTROL_TUNING_EXTRA["real_adv_div20_refresh500_entropy0p05_p2e_init_acrobot"], "agent.actor_critic.gamma": 0.995}
 CONTROL_TUNING_EXTRA["real_adv_div20_refresh500_entropy0p05_p2e_init_horizon20_acrobot"] = {
     **CONTROL_TUNING_EXTRA["real_adv_div20_refresh500_entropy0p05_p2e_init_acrobot"], "world_model_env.horizon": 20}
+# The walker imagination grid: prior_refresh_interval {100, 500} x entropy_coef {0.01, 0.05, 0.1}, and horizons 5 / 15.
+for _refresh, _ename, _entropy, _horizon in ((100, "0p01", 0.01, None), (100, "0p05", 0.05, None), (100, "0p1", 0.1, None),
+                                             (500, "0p01", 0.01, None), (500, "0p1", 0.1, None), (500, "0p05", 0.05, 5),
+                                             (500, "0p05", 0.05, 15)):
+    _name = f"adv_div20_refresh{_refresh}_entropy{_ename}_p2e_init{f'_horizon{_horizon}' if _horizon else ''}_walker"
+    CONTROL_TUNING_EXTRA[_name] = {"actor_critic.training.actor_init": "outputs/plan2explore/walker/seed_0/checkpoints/state.pt"}
+    if _refresh != 500:  # 500 is the default
+        CONTROL_TUNING_EXTRA[_name]["agent.actor_critic.prior_refresh_interval"] = _refresh
+    if _entropy != 0.01:  # 0.01 is the default
+        CONTROL_TUNING_EXTRA[_name]["agent.actor_critic.entropy_coef"] = _entropy
+    if _horizon is not None:
+        CONTROL_TUNING_EXTRA[_name]["world_model_env.horizon"] = _horizon
 CONTROL_TUNING_EXTRA["adv_div20_refresh500_entropy0p1_p2e_init"] = {
     **CONTROL_TUNING_EXTRA["adv_div20_refresh500_entropy0p05_p2e_init"], "agent.actor_critic.entropy_coef": 0.1}
 for _name, _refresh, _entropy in (("real_adv_div20_refresh500_entropy0p01_p2e_init", None, None),
