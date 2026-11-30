@@ -4700,3 +4700,8 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   `real_adv_div20_refresh100_entropy0p05_p2e_init`, `advantage_weighted` → `adv`); settings unchanged (the actor
   objective value stays `advantage_weighted`). Outputs (`outputs/tuning/<LABEL>/<name>/`), logs and W&B runs made
   before keep the old names; a renamed configuration launches into a new folder.
+- Per-domain P2E-init tuning files (2026-11-30): `<group>/real_adv_div20_refresh500_entropy0p05_p2e_init_<suffix>`
+  (real environment) and `<group>/adv_div20_refresh500_entropy0p05_p2e_init_<suffix>` (imagination) for acrobot,
+  cartpole-balance, cartpole-swingup and walker (suffix: the group with `_`). Settings of the hopper refresh-500 /
+  entropy-0.05 file; `actor_init` is the group's own Plan2Explore actor (`outputs/plan2explore/<group>/seed_0/
+  checkpoints/state.pt`, epoch 190), since the init check requires the actor that collected the milestone.

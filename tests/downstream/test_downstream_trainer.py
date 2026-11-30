@@ -2156,7 +2156,11 @@ CONTROL_TUNING = {"baseline": ("sign", 1.0, "imagination"), "adv": ("advantage_w
                   "real_adv_div20_refresh500_entropy0p05_p2e_init_acrobot": ("advantage_weighted", 20.0, "real"),
                   "real_adv_div20_refresh500_entropy0p05_p2e_init_cartpole_balance": ("advantage_weighted", 20.0, "real"),
                   "real_adv_div20_refresh500_entropy0p05_p2e_init_cartpole_swingup": ("advantage_weighted", 20.0, "real"),
-                  "real_adv_div20_refresh500_entropy0p05_p2e_init_walker": ("advantage_weighted", 20.0, "real")}
+                  "real_adv_div20_refresh500_entropy0p05_p2e_init_walker": ("advantage_weighted", 20.0, "real"),
+                  "adv_div20_refresh500_entropy0p05_p2e_init_acrobot": ("advantage_weighted", 20.0, "imagination"),
+                  "adv_div20_refresh500_entropy0p05_p2e_init_cartpole_balance": ("advantage_weighted", 20.0, "imagination"),
+                  "adv_div20_refresh500_entropy0p05_p2e_init_cartpole_swingup": ("advantage_weighted", 20.0, "imagination"),
+                  "adv_div20_refresh500_entropy0p05_p2e_init_walker": ("advantage_weighted", 20.0, "imagination")}
 # Further controller settings a configuration changes (name -> {key: value}).
 CONTROL_TUNING_EXTRA = {
     f"real_adv_div20_refresh{refresh}_entropy{name}": {
@@ -2191,6 +2195,7 @@ for _name, _group in (("real_adv_div20_refresh500_entropy0p05_p2e_init_acrobot",
                      ("real_adv_div20_refresh500_entropy0p05_p2e_init_walker", "walker")):  # each domain's own Plan2Explore actor
     CONTROL_TUNING_EXTRA[_name] = {"agent.actor_critic.entropy_coef": 0.05,
                                    "actor_critic.training.actor_init": f"outputs/plan2explore/{_group}/seed_0/checkpoints/state.pt"}
+    CONTROL_TUNING_EXTRA[_name.removeprefix("real_")] = CONTROL_TUNING_EXTRA[_name]  # the imagination counterpart
 CONTROL_TUNING_EXTRA["adv_div20_refresh500_entropy0p1_p2e_init"] = {
     **CONTROL_TUNING_EXTRA["adv_div20_refresh500_entropy0p05_p2e_init"], "agent.actor_critic.entropy_coef": 0.1}
 for _name, _refresh, _entropy in (("real_adv_div20_refresh500_entropy0p01_p2e_init", None, None),
