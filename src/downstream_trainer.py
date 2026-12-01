@@ -37,7 +37,7 @@ from data.milestone import (RETURN_CONVENTION, SUMMARY_FILE, check_evaluation_co
 from data.utils import make_task_reward_collate
 from utils import physical_gpu_index
 from envs import DMControlEnv, TIME_LIMIT_ONLY_DOMAINS, WorldModelEnv, make_dm_control_env
-from envs.remote_env import EnvCallTimeout, EnvProcess
+from envs.remote_env import EnvProcess, EnvProcessLost
 from models.pmpo_beta import (PMPOBeta, PMPOOptimizers, check_controller_state, controller_settings, metric_path,
                               reward_statistics)
 from utils import (Progress, check_same_packages, configure_opt, get_lr_sched, rng_state, save_atomically, say,
@@ -1373,7 +1373,8 @@ def action_spec(domain_name: str, task_name: str) -> Dict[str, Any]:
 
 # Evaluation episodes step and render in a separate process (envs/remote_env.py): on nano5 the first render inside
 # the training process sometimes hung for good, while fresh processes always rendered. Any one call to that process
-# (its start and first EGL context included) may take EVAL_ENV_TIMEOUT seconds; a longer one kills it, and the
+# (its start and first EGL context included) may take EVAL_ENV_TIMEOUT seconds; a longer one kills it. Then, or if the
+# process dies by itself (on nano5 it was once killed mid-episode after ~36 min of training), the
 # episode is replayed from its seed in a new process (deterministic actions: the same result), at most
 # EVAL_EPISODE_ATTEMPTS times in all.
 EVAL_ENV_TIMEOUT = 120.0
@@ -1399,7 +1400,7 @@ def evaluate_policy(model: PMPOBeta, env_cfg: DictConfig, task_name: str, seeds:
                 try:
                     episodes.append(evaluation_episode(process, model, env_cfg, task_name, int(seed), max_steps))
                     break
-                except EnvCallTimeout as error:  # the process was killed; replay the episode in a new one
+                except EnvProcessLost as error:  # hung and killed, or died: replay the episode in a new process
                     process = None
                     if attempt == EVAL_EPISODE_ATTEMPTS:
                         raise

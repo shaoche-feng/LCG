@@ -16,6 +16,8 @@ Every command is answered with ("ok", result) or ("error", traceback text).
 
 Test hooks (environment variables, used only by tests/downstream/test_downstream_eval_resume.py):
     EVAL_ENV_WORKER_HANG_ONCE=<path>  the first worker that finds <path> missing creates it and hangs at its first step
+    EVAL_ENV_WORKER_DIE_ONCE=<path>   the first worker that finds <path> missing creates it and exits abruptly (code 3)
+                                      at its first step, without answering (a crashed or killed child)
     EVAL_ENV_WORKER_FAIL=<message>    every step raises RuntimeError(<message>)
 """
 import importlib.util
@@ -39,6 +41,7 @@ def serve(conn) -> None:
     DMControlEnv = load_dm_control_env()
     env = None
     hang_path = os.environ.get("EVAL_ENV_WORKER_HANG_ONCE")
+    die_path = os.environ.get("EVAL_ENV_WORKER_DIE_ONCE")
     fail = os.environ.get("EVAL_ENV_WORKER_FAIL")
     try:
         while True:
@@ -56,6 +59,9 @@ def serve(conn) -> None:
                         Path(hang_path).touch()
                         while True:  # a stuck render, as on nano5
                             time.sleep(1)
+                    if die_path and not os.path.exists(die_path):
+                        Path(die_path).touch()
+                        os._exit(3)  # no reply, no cleanup: the parent sees the socket close mid-call
                     if fail:
                         raise RuntimeError(fail)
                     result = env.step(argument)

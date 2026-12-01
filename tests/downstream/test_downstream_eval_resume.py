@@ -17,7 +17,7 @@ from coroutines.frame_history import FrameHistory
 from downstream_trainer import (DownstreamTrainer, evaluate_policy, evaluate_saved_output, frame_tensor,
                                 recover_metrics_log)
 from envs import DMControlEnv
-from envs.remote_env import EnvProcess
+from envs.remote_env import EnvCallTimeout, EnvProcess, EnvProcessDied
 from test_downstream_trainer import FakeWandb, TINY_DOWNSTREAM, entry as summary_entry, build_milestone, compose, tree_hashes
 from utils import configure_progress, rng_state
 
@@ -145,9 +145,38 @@ def test_a_stuck_evaluation_render_is_killed_and_the_episode_replayed_with_the_s
         monkeypatch.setenv("EVAL_ENV_WORKER_HANG_ONCE", str(tmp_path / f"hang_{len(started)}"))
         return counting(timeout)
     monkeypatch.setattr(downstream_module, "EnvProcess", always_hang)
-    with pytest.raises(downstream_module.EnvCallTimeout, match="took longer than 10 s"):
+    with pytest.raises(EnvCallTimeout, match="took longer than 10 s"):
         evaluate_policy(model, env_cfg, "walk", [5], max_steps=3)
     assert len(started) == 2 and not any(p.alive for p in started)
+
+
+def test_an_evaluation_process_that_dies_mid_episode_is_replaced_and_the_episode_replayed(tmp_path, monkeypatch):
+    # nano5: the evaluation child once vanished mid-step after ~36 min of training ("process ended during step").
+    # A child that dies is treated like a hung one: the episode is replayed from its seed in a new process.
+    trainer = make(build_milestone(tmp_path), monkeypatch)
+    model, env_cfg = trainer.agent.actor_critic, trainer.cfg.env.train
+    expected = evaluate_policy(model, env_cfg, "walk", [5, 6], max_steps=7)
+    flag = tmp_path / "died_once"
+    monkeypatch.setenv("EVAL_ENV_WORKER_DIE_ONCE", str(flag))
+    started = []
+    real_process = downstream_module.EnvProcess
+
+    def counting(timeout):
+        process = real_process(timeout)
+        started.append(process)
+        return process
+    monkeypatch.setattr(downstream_module, "EnvProcess", counting)
+    assert evaluate_policy(model, env_cfg, "walk", [5, 6], max_steps=7) == expected
+    assert flag.exists() and len(started) == 2 and not any(p.alive for p in started)
+    # Directly: the error says how the child ended.
+    flag.unlink()
+    process = EnvProcess(60)
+    process.make(domain_name=env_cfg.domain_name, task_names=["walk"], size=env_cfg.size, camera_id=env_cfg.camera_id,
+                 action_repeat=env_cfg.action_repeat, time_limit=env_cfg.time_limit)
+    process.reset(5)
+    with pytest.raises(EnvProcessDied, match=r"ended during step \(exit code 3\)"):
+        process.step(np.zeros(6, dtype=np.float32))
+    assert not process.alive
 
 
 def test_evaluation_changes_no_training_state_and_not_the_next_update(tmp_path, monkeypatch):

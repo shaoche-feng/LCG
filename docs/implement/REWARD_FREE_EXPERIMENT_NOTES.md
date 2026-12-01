@@ -4757,3 +4757,10 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   CUDA busy in the parent) child frames and rewards are bit-identical to in-process rendering; with GLFW (Windows
   tests) they are not, so the evaluation test's independent replay renders in a child too. Real-environment training
   (`policy_env: real`) still renders its batch in the training process.
+- A dead evaluation child is replayed too (2026-12-01): on nano5 (job 510882, three cartpole-balance cells sharing
+  one H100) every run failed after ~36 min with "evaluation environment process ended during step": the child
+  vanished mid-episode instead of hanging, and only timeouts were replayed. `remote_env` now raises
+  `EnvProcessDied` (with how the child ended, e.g. "killed by SIGKILL", after waiting up to 5 s for its exit) and
+  `EnvCallTimeout`, both `EnvProcessLost`; `evaluate_policy` replays the episode in a new process on either, at
+  most `EVAL_EPISODE_ATTEMPTS` times. Test hook `EVAL_ENV_WORKER_DIE_ONCE=<path>` (the first worker exits with code
+  3 at its first step); a test checks the replayed evaluation equals the uninterrupted one.

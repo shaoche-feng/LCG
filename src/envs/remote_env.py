@@ -15,6 +15,7 @@ from __future__ import annotations
 from multiprocessing.connection import Listener
 from pathlib import Path
 import secrets
+import signal
 import subprocess
 import sys
 import threading
@@ -25,8 +26,27 @@ import numpy as np
 WORKER = Path(__file__).resolve().with_name("eval_env_worker.py")
 
 
-class EnvCallTimeout(RuntimeError):
+class EnvProcessLost(RuntimeError):
+    """The child is gone (hung and killed, or died by itself); the episode can be replayed in a new one."""
+
+
+class EnvCallTimeout(EnvProcessLost):
     """A call to the child took longer than the time limit; the child was killed."""
+
+
+class EnvProcessDied(EnvProcessLost):
+    """The child ended during a call (crashed or was killed from outside, e.g. a signal or the memory limit)."""
+
+
+def describe_exit(code: Optional[int]) -> str:
+    if code is None:
+        return "still running"
+    if code < 0:
+        try:
+            return f"killed by {signal.Signals(-code).name}"
+        except ValueError:
+            return f"killed by signal {-code}"
+    return f"exit code {code}"
 
 
 class EnvProcess:
@@ -69,9 +89,13 @@ class EnvProcess:
                                      "(child process killed)")
             status, value = self._conn.recv()
         except (EOFError, ConnectionError, BrokenPipeError, OSError) as error:
-            code = self._process.poll()
+            try:  # the socket closes as the child dies; give the system a moment to report how it ended
+                code = self._process.wait(5)
+            except subprocess.TimeoutExpired:
+                code = None
             self.kill()
-            raise RuntimeError(f"evaluation environment process ended during {what} (exit code {code})") from error
+            raise EnvProcessDied(f"evaluation environment process ended during {what} "
+                                 f"({describe_exit(code)})") from error
         if status == "error":
             raise RuntimeError(f"evaluation environment: {what} failed in the child process:\n{value}")
         return value
