@@ -1,0 +1,22 @@
+# @package _global_
+# Downstream controller tuning (scripts/control_downstream.sh, TUNING=cartpole-balance/<this file's name>).
+# Imagination (the milestone's world model and learned reward): cell refresh 100 x entropy 0.05 of the cartpole imagination grid
+# (prior_refresh_interval {100, 500} x entropy_coef {0.01, 0.05, 0.1}, as the walker grid).
+# advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 100, entropy_coef 0.05; the task
+# policy starts from the Plan2Explore cartpole-balance exploration actor (final checkpoint, epoch 190 = the 100k milestone);
+# the critic stays fresh. Only for LABEL=plan2explore RUN_GROUPS=cartpole-balance with the 100k milestone.
+control_tuning:
+  name: adv_div20_refresh100_entropy0p05_p2e_init_cartpole_balance
+  description: imagination; advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 100, entropy_coef 0.05; actor initialized from the Plan2Explore cartpole-balance exploration actor
+
+agent:
+  actor_critic:
+    actor_objective: advantage_weighted
+    advantage_weight_cap: 5.0
+    prior_refresh_interval: 100
+    entropy_coef: 0.05
+
+actor_critic:
+  training:
+    reward_divisor: 20.0
+    actor_init: outputs/plan2explore/cartpole-balance/seed_0/checkpoints/state.pt

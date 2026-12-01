@@ -4732,3 +4732,8 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   usable EGL device" hung the first evaluation too on hgpn03 and in job 510039 (job A on hgpn02 and the horizon-15 job
   on hgpn19 ran). On kingplus0 the result is unchanged (GPU 0 -> EGL device 0, GPU 1 -> EGL device 1, of 5 EGL
   devices). `pilot_downstream.sh`, `pilot_explore.sh` and `resume.sh` still pin `MUJOCO_EGL_DEVICE_ID=$GPU`.
+- Cartpole imagination grid (2026-12-01), `config/control_tuning/cartpole-{balance,swingup}/adv_div20_refresh{R}_entropy{E}_p2e_init[_horizon15]_cartpole_{balance,swingup}`:
+  the walker grid's cells, prior_refresh_interval {100, 500} x entropy_coef {0.01, 0.05, 0.1}, plus horizon 15 at
+  refresh 100 / entropy 0.01 (the best walker cell: stand 918.1, walk 450.3, run 155.9); advantage_weighted (cap 5),
+  reward_divisor 20, each group's Plan2Explore actor_init, 10k updates, all four tasks. Real-environment reference
+  (refresh 500 / entropy 0.05): balance 998.9, balance_sparse 1000.0, swingup 798.6, swingup_sparse 100.0.

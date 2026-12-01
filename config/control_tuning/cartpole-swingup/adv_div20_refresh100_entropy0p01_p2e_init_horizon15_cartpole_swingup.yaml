@@ -1,0 +1,26 @@
+# @package _global_
+# Downstream controller tuning (scripts/control_downstream.sh, TUNING=cartpole-swingup/<this file's name>).
+# Imagination (the milestone's world model and learned reward): cartpole-swingup/adv_div20_refresh100_entropy0p01_p2e_init_cartpole_swingup with imagined rollouts of 15
+# decisions instead of 10 (horizon arm of the cartpole imagination grid: swing-up needs seconds of pumping).
+# The exploration actor was trained at horizon 10; actor_init does not compare the horizon.
+# advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 100, entropy_coef 0.01; the task
+# policy starts from the Plan2Explore cartpole-swingup exploration actor (final checkpoint, epoch 190 = the 100k milestone);
+# the critic stays fresh. Only for LABEL=plan2explore RUN_GROUPS=cartpole-swingup with the 100k milestone.
+control_tuning:
+  name: adv_div20_refresh100_entropy0p01_p2e_init_horizon15_cartpole_swingup
+  description: imagination; advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 100, entropy_coef 0.01, horizon 15; actor initialized from the Plan2Explore cartpole-swingup exploration actor
+
+world_model_env:
+  horizon: 15  # agent.actor_critic.imagination_horizon follows it
+
+agent:
+  actor_critic:
+    actor_objective: advantage_weighted
+    advantage_weight_cap: 5.0
+    prior_refresh_interval: 100
+    entropy_coef: 0.01
+
+actor_critic:
+  training:
+    reward_divisor: 20.0
+    actor_init: outputs/plan2explore/cartpole-swingup/seed_0/checkpoints/state.pt
