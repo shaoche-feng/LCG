@@ -4723,3 +4723,12 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   stand / walk / run. The refresh-500 / entropy-0.05 / horizon-10 cell is the existing
   `adv_div20_refresh500_entropy0p05_p2e_init_walker` (imagination stand 614.1, run 129.6, against 957.6 / 380.3 for its
   real-environment counterpart).
+- `scripts/control_downstream.sh` picks the EGL device by GPU UUID (2026-12-01), replacing the Slurm unpin above:
+  `scripts/select_egl_device.py` lists every EGL device with the UUID of its CUDA device, takes the one whose UUID is
+  `$GPU`'s (nvidia-smi index as the job sees it), and renders 10 frames of the first selected task's domain on it with
+  a 120 s limit, before anything is trained; no match, a failure or a hang stops the launch (exit 1, nothing created
+  but the tuning folders). Why: on nano5 the job sees all 8 GPUs of the node as devices while owning one; pinned to
+  `$GPU` (0), EGL rendered on physical GPU 0 and the first evaluation hung, then aborted (-6); unpinned, "the first
+  usable EGL device" hung the first evaluation too on hgpn03 and in job 510039 (job A on hgpn02 and the horizon-15 job
+  on hgpn19 ran). On kingplus0 the result is unchanged (GPU 0 -> EGL device 0, GPU 1 -> EGL device 1, of 5 EGL
+  devices). `pilot_downstream.sh`, `pilot_explore.sh` and `resume.sh` still pin `MUJOCO_EGL_DEVICE_ID=$GPU`.

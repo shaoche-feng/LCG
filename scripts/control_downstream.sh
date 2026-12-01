@@ -60,17 +60,10 @@ SOURCE_ROOT="$REPO_ROOT/outputs/$LABEL"                 # the exploration runs (
 OUTPUT_ROOT="$REPO_ROOT/outputs/tuning/$LABEL/$TUNING_NAME"  # this configuration's tuning run folders
 LOG_ROOT="$REPO_ROOT/logs/control_tuning/$LABEL"
 
-# Computation and EGL rendering on the selected physical GPU.
+# Computation on the selected GPU; EGL rendering on the same GPU, chosen by UUID before the first task (below).
 export CUDA_VISIBLE_DEVICES="$GPU"
 export MUJOCO_GL=egl
-if [[ -n "${SLURM_JOB_ID:-}" ]]; then
-    # Under Slurm (e.g. nano5, GPU=$CUDA_VISIBLE_DEVICES) EGL numbers the node's GPUs in its own order, so EGL device
-    # <GPU> can be a GPU outside the job's allocation: on nano5 the first evaluation then aborted (SIGABRT) on every
-    # node but one. Unpinned, dm_control uses the first EGL device that initializes: the job's own GPU.
-    unset MUJOCO_EGL_DEVICE_ID
-else
-    export MUJOCO_EGL_DEVICE_ID="$GPU"
-fi
+unset MUJOCO_EGL_DEVICE_ID
 export OMP_NUM_THREADS=1
 export PYTHONUNBUFFERED=1
 
@@ -120,6 +113,10 @@ for entry in "${TASK_GROUPS[@]}"; do
         exit 1
     fi
     SELECTED+=("$group|$(IFS=','; echo "${chosen[*]}")")
+    if [[ -z "${CHECK_DOMAIN:-}" ]]; then  # the EGL render check renders the first selected task's domain
+        CHECK_DOMAIN="$domain"
+        CHECK_TASK="${chosen[0]}"
+    fi
 done
 IFS=',' read -r -a requested <<< "$RUN_GROUPS"
 for group in "${requested[@]}"; do
@@ -264,6 +261,20 @@ printf 'Groups and tasks: %s\n' "${SELECTED[*]}"
 printf 'Tuning configuration (%s):\n' "$TUNING_FILE"
 grep -v '^\s*#' "$TUNING_FILE" | sed '/^\s*$/d; s/^/  /'
 printf 'Exploration runs: %s\nOutputs: %s\nTerminal logs: %s\n' "$SOURCE_ROOT" "$OUTPUT_ROOT" "$ATTEMPT_DIR"
+
+# -------------------------------------------------------------------
+# EGL device: the one whose GPU is $GPU (by UUID), checked by rendering $CHECK_DOMAIN before anything is trained.
+# EGL numbers every GPU of the machine in its own order; under Slurm a job sees the node's GPUs while owning one, so
+# EGL device <GPU> and "the first usable EGL device" both left the first evaluation hanging on some nano5 nodes.
+# -------------------------------------------------------------------
+if ! EGL_DEVICE="$("$PYTHON" scripts/select_egl_device.py --gpu "$GPU" --domain "$CHECK_DOMAIN" --task "$CHECK_TASK" \
+        | tail -n 1)" || [[ ! "$EGL_DEVICE" =~ ^[0-9]+$ ]]; then
+    printf 'No working EGL device for GPU %s on %s (see the messages above); nothing was trained.\n' \
+        "$GPU" "$(hostname)" >&2
+    exit 1
+fi
+export MUJOCO_EGL_DEVICE_ID="$EGL_DEVICE"
+printf 'EGL device %s renders on GPU %s (%s)\n' "$EGL_DEVICE" "$GPU" "$(hostname)"
 
 # -------------------------------------------------------------------
 # Adapt every selected task, one task at a time.
