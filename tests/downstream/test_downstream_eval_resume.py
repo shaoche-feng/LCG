@@ -17,6 +17,7 @@ from coroutines.frame_history import FrameHistory
 from downstream_trainer import (DownstreamTrainer, evaluate_policy, evaluate_saved_output, frame_tensor,
                                 recover_metrics_log)
 from envs import DMControlEnv
+from envs.remote_env import EnvProcess
 from test_downstream_trainer import FakeWandb, TINY_DOWNSTREAM, entry as summary_entry, build_milestone, compose, tree_hashes
 from utils import configure_progress, rng_state
 
@@ -87,10 +88,14 @@ def test_evaluation_protocol_task_actions_history_and_returns(tmp_path, monkeypa
         first = inputs[7 * i]  # a new episode's stack repeats its first frame
         assert all(torch.equal(first[:, :3], first[:, 3 * k:3 * k + 3]) for k in range(4))
 
-    # Independent replay: Walk rewards (action-repeat sums) with the same deterministic actions.
+    # Independent replay: Walk rewards (action-repeat sums) with the same deterministic actions. Rendered in a fresh
+    # process too, as evaluation renders: with EGL (the servers) a fresh process and the training process give the
+    # same frames, but GLFW (this test's fallback without a GPU display) renders differently in a process that has
+    # other GL contexts open.
     for episode in result["episodes"]:
-        env = DMControlEnv("walker", ["walk"], size=8, camera_id=0, action_repeat=2, seed=episode["seed"])
-        image, _ = env.reset(seed=episode["seed"])
+        env = EnvProcess(60)
+        env.make(domain_name="walker", task_names=["walk"], size=8, camera_id=0, action_repeat=2, seed=episode["seed"])
+        image, _ = env.reset(episode["seed"])
         history, total = FrameHistory(frame_tensor(image, model.device), 4), 0.0
         for _ in range(7):
             with torch.no_grad():
@@ -109,6 +114,40 @@ def test_evaluation_protocol_task_actions_history_and_returns(tmp_path, monkeypa
 
     long = evaluate_policy(model, env_cfg, "walk", [7], max_steps=600)  # Walker: 500 env steps
     assert long["episodes"][0]["length"] == 500 and long["episodes"][0]["truncated"]
+
+
+def test_a_stuck_evaluation_render_is_killed_and_the_episode_replayed_with_the_same_result(tmp_path, monkeypatch):
+    # nano5: the first render sometimes hung for good. Evaluation renders in a child process; a call over the time
+    # limit kills it and the episode is replayed from its seed in a new process (deterministic actions).
+    trainer = make(build_milestone(tmp_path), monkeypatch)
+    model, env_cfg = trainer.agent.actor_critic, trainer.cfg.env.train
+    expected = evaluate_policy(model, env_cfg, "walk", [5, 6], max_steps=7)
+    monkeypatch.setattr(downstream_module, "EVAL_ENV_TIMEOUT", 20.0)
+    flag = tmp_path / "hung_once"
+    monkeypatch.setenv("EVAL_ENV_WORKER_HANG_ONCE", str(flag))
+    started = []
+    real_process = downstream_module.EnvProcess
+
+    def counting(timeout):
+        process = real_process(timeout)
+        started.append(process)
+        return process
+    monkeypatch.setattr(downstream_module, "EnvProcess", counting)
+    assert evaluate_policy(model, env_cfg, "walk", [5, 6], max_steps=7) == expected
+    assert flag.exists() and len(started) == 2  # the hung process and its replacement
+    assert not started[0].alive and not started[1].alive  # killed, and closed after the last episode
+    # Every attempt stuck: the evaluation fails (after EVAL_EPISODE_ATTEMPTS processes) instead of hanging.
+    monkeypatch.setattr(downstream_module, "EVAL_EPISODE_ATTEMPTS", 2)
+    monkeypatch.setattr(downstream_module, "EVAL_ENV_TIMEOUT", 10.0)
+    started.clear()
+
+    def always_hang(timeout):  # a fresh flag path per process: every child hangs
+        monkeypatch.setenv("EVAL_ENV_WORKER_HANG_ONCE", str(tmp_path / f"hang_{len(started)}"))
+        return counting(timeout)
+    monkeypatch.setattr(downstream_module, "EnvProcess", always_hang)
+    with pytest.raises(downstream_module.EnvCallTimeout, match="took longer than 10 s"):
+        evaluate_policy(model, env_cfg, "walk", [5], max_steps=3)
+    assert len(started) == 2 and not any(p.alive for p in started)
 
 
 def test_evaluation_changes_no_training_state_and_not_the_next_update(tmp_path, monkeypatch):
@@ -341,12 +380,11 @@ def test_evaluation_restores_every_submodule_mode_even_on_error(tmp_path, monkey
     assert {name: m.training for name, m in model.named_modules()} == modes
     assert [p.requires_grad for p in model.parameters()] == grads
 
-    def broken_step(self, action):
-        raise RuntimeError("environment failed")
-
-    monkeypatch.setattr(DMControlEnv, "step", broken_step)
+    # The environment steps in its own process (envs/remote_env.py); its errors reach the caller.
+    monkeypatch.setenv("EVAL_ENV_WORKER_FAIL", "environment failed")
     with pytest.raises(RuntimeError, match="environment failed"):
         trainer.evaluate()
+    monkeypatch.delenv("EVAL_ENV_WORKER_FAIL")
     assert {name: m.training for name, m in model.named_modules()} == modes
     identical(rng, rng_state(), "global RNG after a failed evaluation")
 

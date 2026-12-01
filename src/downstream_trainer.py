@@ -37,6 +37,7 @@ from data.milestone import (RETURN_CONVENTION, SUMMARY_FILE, check_evaluation_co
 from data.utils import make_task_reward_collate
 from utils import physical_gpu_index
 from envs import DMControlEnv, TIME_LIMIT_ONLY_DOMAINS, WorldModelEnv, make_dm_control_env
+from envs.remote_env import EnvCallTimeout, EnvProcess
 from models.pmpo_beta import (PMPOBeta, PMPOOptimizers, check_controller_state, controller_settings, metric_path,
                               reward_statistics)
 from utils import (Progress, check_same_packages, configure_opt, get_lr_sched, rng_state, save_atomically, say,
@@ -1370,6 +1371,14 @@ def action_spec(domain_name: str, task_name: str) -> Dict[str, Any]:
 
 # ---------------------------------------------------------------------- evaluation
 
+# Evaluation episodes step and render in a separate process (envs/remote_env.py): on nano5 the first render inside
+# the training process sometimes hung for good, while fresh processes always rendered. Any one call to that process
+# (its start and first EGL context included) may take EVAL_ENV_TIMEOUT seconds; a longer one kills it, and the
+# episode is replayed from its seed in a new process (deterministic actions: the same result), at most
+# EVAL_EPISODE_ATTEMPTS times in all.
+EVAL_ENV_TIMEOUT = 120.0
+EVAL_EPISODE_ATTEMPTS = 3
+
 @torch.no_grad()
 def evaluate_policy(model: PMPOBeta, env_cfg: DictConfig, task_name: str, seeds: List[int],
                     max_steps: int) -> Dict[str, Any]:
@@ -1381,27 +1390,25 @@ def evaluate_policy(model: PMPOBeta, env_cfg: DictConfig, task_name: str, seeds:
     model.eval()
     episodes = []
     pbar = Progress(total=len(seeds), desc="Evaluation", unit="ep")  # the seeds are in the banner and the report
+    process = None  # the environment process (envs/remote_env.py), shared by the episodes until a call times out
     try:
         for seed in seeds:
-            env = DMControlEnv(env_cfg.domain_name, [task_name], size=env_cfg.size, camera_id=env_cfg.camera_id,
-                               action_repeat=env_cfg.action_repeat, time_limit=env_cfg.time_limit, seed=int(seed))
-            try:
-                image, _ = env.reset(seed=int(seed))
-                history = FrameHistory(frame_tensor(image, model.device), model.frame_stack)  # new episode
-                total, terminated, truncated = 0.0, False, False
-                for length in range(1, max_steps + 1):
-                    action = model.sample_action(model.actor(history.state), deterministic=True)
-                    image, reward, terminated, truncated, _ = env.step(action[0].cpu().numpy())
-                    total += float(reward)
-                    if terminated or truncated:
-                        break
-                    history.advance(frame_tensor(image, model.device), torch.tensor([False], device=model.device))
-                episodes.append(dict(seed=int(seed), episode_return=total, length=length, terminated=bool(terminated),
-                                     truncated=bool(truncated), step_limit=not (terminated or truncated)))
-            finally:
-                env.close()
+            for attempt in range(1, EVAL_EPISODE_ATTEMPTS + 1):
+                if process is None:
+                    process = EnvProcess(EVAL_ENV_TIMEOUT)
+                try:
+                    episodes.append(evaluation_episode(process, model, env_cfg, task_name, int(seed), max_steps))
+                    break
+                except EnvCallTimeout as error:  # the process was killed; replay the episode in a new one
+                    process = None
+                    if attempt == EVAL_EPISODE_ATTEMPTS:
+                        raise
+                    say(f"Evaluation: seed {seed}, attempt {attempt} of {EVAL_EPISODE_ATTEMPTS}: {error}; "
+                        "replaying the episode in a new environment process")
             pbar.update(1)
     finally:
+        if process is not None:
+            process.close()
         pbar.close()
         for name, module in model.named_modules():
             module.training = modes[name]
@@ -1413,6 +1420,26 @@ def evaluate_policy(model: PMPOBeta, env_cfg: DictConfig, task_name: str, seeds:
                 return_convention=RETURN_CONVENTION, episodes=episodes,
                 return_mean=float(returns.mean()), return_median=float(np.median(returns)),
                 return_std=float(returns.std()), return_min=float(returns.min()), return_max=float(returns.max()))
+
+
+def evaluation_episode(process: EnvProcess, model: PMPOBeta, env_cfg: DictConfig, task_name: str, seed: int,
+                       max_steps: int) -> Dict[str, Any]:
+    """One evaluation episode: the environment steps and renders in `process`; the policy runs here."""
+    process.make(domain_name=env_cfg.domain_name, task_names=[task_name], size=env_cfg.size,
+                 camera_id=env_cfg.camera_id, action_repeat=env_cfg.action_repeat, time_limit=env_cfg.time_limit,
+                 seed=seed)
+    image, _ = process.reset(seed)
+    history = FrameHistory(frame_tensor(image, model.device), model.frame_stack)  # new episode
+    total, terminated, truncated = 0.0, False, False
+    for length in range(1, max_steps + 1):
+        action = model.sample_action(model.actor(history.state), deterministic=True)
+        image, reward, terminated, truncated, _ = process.step(action[0].cpu().numpy())
+        total += float(reward)
+        if terminated or truncated:
+            break
+        history.advance(frame_tensor(image, model.device), torch.tensor([False], device=model.device))
+    return dict(seed=seed, episode_return=total, length=length, terminated=bool(terminated), truncated=bool(truncated),
+                step_limit=not (terminated or truncated))
 
 
 def frame_tensor(image: np.ndarray, device: torch.device) -> torch.Tensor:

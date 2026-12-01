@@ -4745,3 +4745,15 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   Plan2Explore actor: actor_init loads it into the prior, which is then never refreshed; one refresh site serves
   imagination and the real environment); D as C with beta_kl 1.0; E divisor 1 / refresh 100. `fixed_prior` is not in
   config/agent/pmpo_beta.yaml (PMPOBetaConfig default False); the tuning files add it.
+- Evaluation renders in a child process (2026-12-01): `evaluate_policy` (monitoring, final and evaluate-only) steps
+  and renders each episode's DMControlEnv in `envs/eval_env_worker.py`, started by `envs/remote_env.EnvProcess`
+  with subprocess (it loads only dm_control_env.py, never torch/CUDA; inherits MUJOCO_GL / MUJOCO_EGL_DEVICE_ID) and
+  reached over a local authkey socket; the policy stays in the training process. Every call has a time limit
+  (`EVAL_ENV_TIMEOUT` 120 s, the child's start included); a longer one kills the child and the episode is replayed
+  from its seed in a new one (deterministic actions, same result), `EVAL_EPISODE_ATTEMPTS` 3 in all, then the
+  evaluation fails instead of hanging. Why: on nano5 the first render inside the training process sometimes spun
+  forever in the NVIDIA EGL driver on the job's own GPU (renderD node = the job's PCI address), while fresh processes
+  rendered on that GPU at once, with or without CUDA work (no ptrace on nano5 to trace further). With EGL (kingplus0,
+  CUDA busy in the parent) child frames and rewards are bit-identical to in-process rendering; with GLFW (Windows
+  tests) they are not, so the evaluation test's independent replay renders in a child too. Real-environment training
+  (`policy_env: real`) still renders its batch in the training process.
