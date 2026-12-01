@@ -2163,6 +2163,11 @@ CONTROL_TUNING = {"baseline": ("sign", 1.0, "imagination"), "adv": ("advantage_w
                   "adv_div20_refresh500_entropy0p05_p2e_init_walker": ("advantage_weighted", 20.0, "imagination"),
                   "real_adv_div20_refresh500_entropy0p05_p2e_init_gamma0p995_acrobot": ("advantage_weighted", 20.0, "real"),
                   "real_adv_div20_refresh500_entropy0p05_p2e_init_horizon20_acrobot": ("advantage_weighted", 20.0, "real"),
+                  "real_adv_div1_refresh500_entropy0p01_p2e_init_acrobot": ("advantage_weighted", 1.0, "real"),
+                  "real_adv_div20_refresh500_entropy0p01_p2e_init_acrobot": ("advantage_weighted", 20.0, "real"),
+                  "real_adv_div1_fixedprior_entropy0p01_p2e_init_acrobot": ("advantage_weighted", 1.0, "real"),
+                  "real_adv_div1_fixedprior_kl1_entropy0p01_p2e_init_acrobot": ("advantage_weighted", 1.0, "real"),
+                  "real_adv_div1_refresh100_entropy0p01_p2e_init_acrobot": ("advantage_weighted", 1.0, "real"),
                   **{f"adv_div20_refresh{_r}_entropy{_e}_p2e_init{_h}_walker": ("advantage_weighted", 20.0, "imagination")
                      for _r, _e, _h in ((100, "0p01", ""), (100, "0p05", ""), (100, "0p1", ""), (500, "0p01", ""),
                                         (500, "0p1", ""), (500, "0p05", "_horizon5"), (500, "0p05", "_horizon15"))},
@@ -2236,6 +2241,16 @@ for _group in ("balance", "swingup"):
             CONTROL_TUNING_EXTRA[_name]["agent.actor_critic.entropy_coef"] = _entropy
         if _horizon is not None:
             CONTROL_TUNING_EXTRA[_name]["world_model_env.horizon"] = _horizon
+# Acrobot real-environment drift diagnostics (entropy 0.01 and refresh 500 are the defaults).
+_ACROBOT = {"actor_critic.training.actor_init": "outputs/plan2explore/acrobot/seed_0/checkpoints/state.pt"}
+CONTROL_TUNING_EXTRA["real_adv_div1_refresh500_entropy0p01_p2e_init_acrobot"] = dict(_ACROBOT)
+CONTROL_TUNING_EXTRA["real_adv_div20_refresh500_entropy0p01_p2e_init_acrobot"] = dict(_ACROBOT)
+CONTROL_TUNING_EXTRA["real_adv_div1_fixedprior_entropy0p01_p2e_init_acrobot"] = {
+    **_ACROBOT, "agent.actor_critic.fixed_prior": True}
+CONTROL_TUNING_EXTRA["real_adv_div1_fixedprior_kl1_entropy0p01_p2e_init_acrobot"] = {
+    **_ACROBOT, "agent.actor_critic.fixed_prior": True, "agent.actor_critic.beta_kl": 1.0}
+CONTROL_TUNING_EXTRA["real_adv_div1_refresh100_entropy0p01_p2e_init_acrobot"] = {
+    **_ACROBOT, "agent.actor_critic.prior_refresh_interval": 100}
 CONTROL_TUNING_EXTRA["adv_div20_refresh500_entropy0p1_p2e_init"] = {
     **CONTROL_TUNING_EXTRA["adv_div20_refresh500_entropy0p05_p2e_init"], "agent.actor_critic.entropy_coef": 0.1}
 for _name, _refresh, _entropy in (("real_adv_div20_refresh500_entropy0p01_p2e_init", None, None),

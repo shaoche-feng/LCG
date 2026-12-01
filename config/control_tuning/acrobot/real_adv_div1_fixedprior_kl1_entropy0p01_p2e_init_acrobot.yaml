@@ -1,0 +1,30 @@
+# @package _global_
+# Downstream controller tuning (scripts/control_downstream.sh, TUNING=acrobot/<this file's name>).
+# Diagnostic D (real environment, true reward): as C with beta_kl 1.0 instead of 0.3: strong anchoring to the Plan2Explore actor.
+# Why: with the true reward, acrobot/real_adv_div20_refresh500_entropy0p05_p2e_init_acrobot fell from 54 at its first
+# monitoring evaluation (the Plan2Explore actor's spinning) to 7.1 on swingup; horizon 20 and gamma 0.995 did the same.
+# The swing-up reward is near 0 almost everywhere, so with divisor 20 the advantages are mostly critic noise, which
+# advantage_weighted PMPO follows (it uses only their sign and relative size), with the KL anchored only to a prior
+# refreshed every 500 updates and entropy 0.05 pushing toward randomness. advantage_weighted (cap 5), reward_divisor
+# 1, fixed prior (the KL to the Plan2Explore actor, never refreshed), beta_kl 1.0, entropy_coef 0.01; the task policy starts from the Plan2Explore acrobot
+# exploration actor (final checkpoint, epoch 190); the critic stays fresh. Only for LABEL=plan2explore
+# RUN_GROUPS=acrobot with the 100k milestone.
+control_tuning:
+  name: real_adv_div1_fixedprior_kl1_entropy0p01_p2e_init_acrobot
+  description: real environment; advantage_weighted (cap 5), reward_divisor 1, fixed prior (the KL to the Plan2Explore actor, never refreshed), beta_kl 1.0, entropy_coef 0.01; actor initialized from the Plan2Explore acrobot exploration actor (diagnostic D)
+
+downstream:
+  policy_env: real
+
+agent:
+  actor_critic:
+    actor_objective: advantage_weighted
+    advantage_weight_cap: 5.0
+    fixed_prior: true  # prior = the Plan2Explore actor (actor_init loads it into the prior too)
+    beta_kl: 1.0
+    entropy_coef: 0.01
+
+actor_critic:
+  training:
+    reward_divisor: 1.0
+    actor_init: outputs/plan2explore/acrobot/seed_0/checkpoints/state.pt

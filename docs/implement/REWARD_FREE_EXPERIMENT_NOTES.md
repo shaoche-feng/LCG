@@ -4737,3 +4737,11 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   refresh 100 / entropy 0.01 (the best walker cell: stand 918.1, walk 450.3, run 155.9); advantage_weighted (cap 5),
   reward_divisor 20, each group's Plan2Explore actor_init, 10k updates, all four tasks. Real-environment reference
   (refresh 500 / entropy 0.05): balance 998.9, balance_sparse 1000.0, swingup 798.6, swingup_sparse 100.0.
+- Acrobot real-environment drift diagnostics (2026-12-01), `config/control_tuning/acrobot/real_adv_div{1,20}_..._entropy0p01_p2e_init_acrobot`:
+  with the true reward the refresh-500 / entropy-0.05 / divisor-20 controller fell from 54 (first monitoring
+  evaluation, the Plan2Explore actor's spinning) to 7.1 on swingup, and horizon 20 / gamma 0.995 did the same, so the
+  controller drifts away from the starting actor. All entropy 0.01, advantage_weighted (cap 5), Plan2Explore actor_init:
+  A divisor 1 / refresh 500; B divisor 20 / refresh 500; C divisor 1 / `fixed_prior: true` (the KL anchored to the
+  Plan2Explore actor: actor_init loads it into the prior, which is then never refreshed; one refresh site serves
+  imagination and the real environment); D as C with beta_kl 1.0; E divisor 1 / refresh 100. `fixed_prior` is not in
+  config/agent/pmpo_beta.yaml (PMPOBetaConfig default False); the tuning files add it.
