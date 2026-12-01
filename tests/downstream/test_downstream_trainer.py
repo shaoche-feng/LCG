@@ -2165,7 +2165,9 @@ CONTROL_TUNING = {"baseline": ("sign", 1.0, "imagination"), "adv": ("advantage_w
                   "real_adv_div20_refresh500_entropy0p05_p2e_init_horizon20_acrobot": ("advantage_weighted", 20.0, "real"),
                   **{f"adv_div20_refresh{_r}_entropy{_e}_p2e_init{_h}_walker": ("advantage_weighted", 20.0, "imagination")
                      for _r, _e, _h in ((100, "0p01", ""), (100, "0p05", ""), (100, "0p1", ""), (500, "0p01", ""),
-                                        (500, "0p1", ""), (500, "0p05", "_horizon5"), (500, "0p05", "_horizon15"))}}
+                                        (500, "0p1", ""), (500, "0p05", "_horizon5"), (500, "0p05", "_horizon15"))},
+                  "adv_div20_refresh100_entropy0p01_p2e_init_cartpole_balance": ("advantage_weighted", 20.0, "imagination"),
+                  "adv_div20_refresh100_entropy0p01_p2e_init_cartpole_swingup": ("advantage_weighted", 20.0, "imagination")}
 # Further controller settings a configuration changes (name -> {key: value}).
 CONTROL_TUNING_EXTRA = {
     f"real_adv_div20_refresh{refresh}_entropy{name}": {
@@ -2217,6 +2219,10 @@ for _refresh, _ename, _entropy, _horizon in ((100, "0p01", 0.01, None), (100, "0
         CONTROL_TUNING_EXTRA[_name]["agent.actor_critic.entropy_coef"] = _entropy
     if _horizon is not None:
         CONTROL_TUNING_EXTRA[_name]["world_model_env.horizon"] = _horizon
+for _group in ("balance", "swingup"):  # the best walker cell for cartpole (entropy 0.01 is the default)
+    CONTROL_TUNING_EXTRA[f"adv_div20_refresh100_entropy0p01_p2e_init_cartpole_{_group}"] = {
+        "agent.actor_critic.prior_refresh_interval": 100,
+        "actor_critic.training.actor_init": f"outputs/plan2explore/cartpole-{_group}/seed_0/checkpoints/state.pt"}
 CONTROL_TUNING_EXTRA["adv_div20_refresh500_entropy0p1_p2e_init"] = {
     **CONTROL_TUNING_EXTRA["adv_div20_refresh500_entropy0p05_p2e_init"], "agent.actor_critic.entropy_coef": 0.1}
 for _name, _refresh, _entropy in (("real_adv_div20_refresh500_entropy0p01_p2e_init", None, None),
