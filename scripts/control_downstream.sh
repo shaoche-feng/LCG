@@ -18,6 +18,9 @@ set -euo pipefail
 # TASKS       optional comma-separated task filter within those groups (default: every task of the group)
 # MILESTONE_STEPS  the milestone(s) to adapt, by collected steps (default 100000; e.g. "50000,100000")
 # Seeds default to 0; override with EXPLORATION_SEED and ADAPTATION_SEED.
+# A configuration that sets actor_critic.training.actor_init (written with the Plan2Explore run's path) starts the
+# task policy from the adapted method's OWN exploration actor: outputs/<LABEL>/<group>/seed_<EXPLORATION_SEED>/
+# checkpoints/state.pt (the trainer refuses another run's actor). For LABEL=plan2explore this is the written path.
 #
 # Outputs: a tuning run folder per method, configuration and group, never the original run folder:
 #   outputs/tuning/<LABEL>/<name>/control_tuning.yaml             copy of the configuration (must stay the same)
@@ -56,6 +59,8 @@ MILESTONE_STEPS="${MILESTONE_STEPS:-100000}"
 TUNING_PROJECT_PREFIX="${TUNING_PROJECT_PREFIX:-control-tuning}"
 
 TUNING_FILE="$REPO_ROOT/config/control_tuning/$TUNING.yaml"
+USES_ACTOR_INIT=0  # the configuration starts the task policy from an exploration actor (see above)
+grep -Eq '^[[:space:]]+actor_init:' "$TUNING_FILE" 2>/dev/null && USES_ACTOR_INIT=1
 SOURCE_ROOT="$REPO_ROOT/outputs/$LABEL"                 # the exploration runs (read only)
 OUTPUT_ROOT="$REPO_ROOT/outputs/tuning/$LABEL/$TUNING_NAME"  # this configuration's tuning run folders
 LOG_ROOT="$REPO_ROOT/logs/control_tuning/$LABEL"
@@ -142,6 +147,11 @@ run_downstream() {
 
     printf '\n=== Downstream (%s): %s / %s ===\n' "$TUNING" "$group" "$task"
     printf 'Milestones: %s (steps %s)\nLog: %s\n' "$milestones_dir" "$MILESTONE_STEPS" "$log_file"
+    local init=()
+    if (( USES_ACTOR_INIT )); then  # this method's own exploration actor
+        init=("actor_critic.training.actor_init=outputs/$LABEL/$group/seed_$EXPLORATION_SEED/checkpoints/state.pt")
+        printf 'Task policy starts from: %s\n' "${init[0]#*=}"
+    fi
 
     # One W&B run, named and grouped ${LABEL}-${TUNING_NAME}-${log_name}, shared by the selected milestones.
     "$PYTHON" -u src/downstream_main.py \
@@ -150,6 +160,7 @@ run_downstream() {
         "initialization.milestone_steps=[$MILESTONE_STEPS]" \
         "downstream.task_name=$task" \
         "downstream.seed=$ADAPTATION_SEED" \
+        "${init[@]}" \
         downstream.mode=train \
         "common.devices=$GPU" \
         wandb.mode=online \
@@ -177,7 +188,9 @@ for entry in "${SELECTED[@]}"; do
     source_dir="$SOURCE_ROOT/$group/seed_$EXPLORATION_SEED"
     run_dir="$OUTPUT_ROOT/$group/seed_$EXPLORATION_SEED"
 
-    for item in milestones config/exploration.yaml dataset; do
+    items=(milestones config/exploration.yaml dataset)
+    (( USES_ACTOR_INIT )) && items+=(checkpoints/state.pt)  # the task policy's starting actor
+    for item in "${items[@]}"; do
         if [[ ! -e "$source_dir/$item" ]]; then
             printf 'Missing in the exploration run: %s/%s\n' "$source_dir" "$item" >&2
             exit 1

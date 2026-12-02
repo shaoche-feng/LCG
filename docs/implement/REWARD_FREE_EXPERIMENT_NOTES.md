@@ -4793,3 +4793,9 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   comparison, on hopper at about 0.05 per step: predictor div5000, data-scaled LCG div1000 and Plan2Explore had
   critic gradient norms 0.3-1.3 and no clipping. Preset `lcg_predictor_div2500_100k` (label
   `lcg-predictor-div2500`): `lcg_predictor_100k` with `fixed_divisor` 2500.
+- control_downstream.sh starts from the adapted method's own exploration actor (2026-12-02): the tuning
+  configurations write `actor_critic.training.actor_init` with the Plan2Explore run's path, which the trainer refuses
+  for another method's milestone (the checkpoint must hold the milestone's denoiser). A configuration that sets
+  actor_init now gets `actor_critic.training.actor_init=outputs/<LABEL>/<group>/seed_<EXPLORATION_SEED>/checkpoints/
+  state.pt` (the same path for LABEL=plan2explore; preflight requires the file), so the tuned controllers can be
+  compared across methods, each starting from its own exploration policy.
