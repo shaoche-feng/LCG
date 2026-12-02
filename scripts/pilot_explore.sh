@@ -54,12 +54,12 @@ export PYTHONUNBUFFERED=1
 # Separate Cartpole labels prevent the two groups sharing an output.
 TASK_GROUPS=(
     #'walker|walker|stand,walk,run'
-    #'hopper|hopper|stand,hop'
-    'acrobot|acrobot|swingup,swingup_sparse'
+    'hopper|hopper|stand,hop'
+    #'acrobot|acrobot|swingup,swingup_sparse'
     #'cartpole-balance|cartpole|balance,balance_sparse'
     #'cartpole-swingup|cartpole|swingup,swingup_sparse'
-    'humanoid|humanoid|stand,walk,run,run_pure_state'
-    'humanoid_CMU|humanoid_CMU|stand,walk,run'
+    #'humanoid|humanoid|stand,walk,run,run_pure_state'
+    #'humanoid_CMU|humanoid_CMU|stand,walk,run'
 )
 
 # -------------------------------------------------------------------
