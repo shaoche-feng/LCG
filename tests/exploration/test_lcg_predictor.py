@@ -104,6 +104,12 @@ def test_config_group_and_preset():
     changed = OmegaConf.to_container(div1000)
     changed["intrinsic_reward"]["fixed_divisor"] = 5000.0
     assert changed == OmegaConf.to_container(preset)
+    div2500 = compose(["+experiment=lcg_predictor_div2500_100k"])  # the same, fixed_divisor 2500
+    OmegaConf.resolve(div2500)
+    assert div2500.intrinsic_reward.fixed_divisor == 2500.0
+    changed = OmegaConf.to_container(div2500)
+    changed["intrinsic_reward"]["fixed_divisor"] = 5000.0
+    assert changed == OmegaConf.to_container(preset)
 
 
 def test_resolved_dimensions_on_the_real_architecture():

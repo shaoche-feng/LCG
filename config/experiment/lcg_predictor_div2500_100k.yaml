@@ -1,0 +1,14 @@
+# @package _global_
+# lcg_predictor_100k with fixed_divisor 2500 instead of 5000 (label lcg-predictor-div2500).
+# Why 2500: on hopper, 5000 gave about 0.05 reward per imagined step with the exploration critic's gradient norm
+# about 1 (clip 10, never reached), and the policy stayed on the floor; 1000 (lcg_predictor_div1000_100k) gave about
+# 0.21 per step but the critic's gradient grew 20-25 fold and was clipped on 60-75% of updates (the actor on up to
+# half), and the policy did not follow its intrinsic reward (following ratio 1.24 at epoch 10, 0.97 at epoch 20).
+# 2500 doubles the div5000 reward while keeping the critic's gradient expected under the clip.
+#
+#   GPU=0 PRESET=lcg_predictor_div2500_100k LABEL=lcg-predictor-div2500 bash scripts/pilot_explore.sh
+defaults:
+  - lcg_predictor_100k
+
+intrinsic_reward:
+  fixed_divisor: 2500.0

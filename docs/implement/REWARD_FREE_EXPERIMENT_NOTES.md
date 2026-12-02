@@ -4786,3 +4786,10 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   0.05 per imagined step and the exploration critic's gradient norm about 1.1 (clip 10, never reached), so the reward
   may be too small against the critic's noise. 1000 gives about 0.25 per step; 500 (until 2026-11-30) clipped the
   critic on most updates.
+- Predictor div1000 on hopper stopped at epoch 33 (2026-12-02, kingplus0; partial folder
+  outputs/lcg-predictor-div1000/hopper/seed_0 kept): reward about 0.21 per imagined step as expected, but the
+  exploration critic's gradient norm grew 20-25 fold (median 12-20) and was clipped (norm >= 10) on 57-76% of
+  updates from epoch 4, the actor on 4-52%; intrinsic-following ratio 1.24 at epoch 10, 0.97 at epoch 20. For
+  comparison, on hopper at about 0.05 per step: predictor div5000, data-scaled LCG div1000 and Plan2Explore had
+  critic gradient norms 0.3-1.3 and no clipping. Preset `lcg_predictor_div2500_100k` (label
+  `lcg-predictor-div2500`): `lcg_predictor_100k` with `fixed_divisor` 2500.
