@@ -96,6 +96,14 @@ def test_config_group_and_preset():
                 "common", "training"):
         assert OmegaConf.to_container(preset[key]) == OmegaConf.to_container(p2e[key]), key
     assert trainer_module.method_label(True, "lcg_predictor") == "lcg-predictor"
+    # lcg_predictor_div1000_100k: the same preset with fixed_divisor 1000.
+    div1000 = compose(["+experiment=lcg_predictor_div1000_100k"])
+    OmegaConf.resolve(div1000)
+    assert div1000.intrinsic_reward.fixed_divisor == 1000.0 and div1000.evaluation.every == preset.evaluation.every
+    assert div1000.evaluation.intrinsic_random_reference is True
+    changed = OmegaConf.to_container(div1000)
+    changed["intrinsic_reward"]["fixed_divisor"] = 5000.0
+    assert changed == OmegaConf.to_container(preset)
 
 
 def test_resolved_dimensions_on_the_real_architecture():

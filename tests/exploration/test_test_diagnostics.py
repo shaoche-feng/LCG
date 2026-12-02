@@ -143,6 +143,8 @@ def test_resume_refuses_unreadable_episode_payload_even_with_matching_digest(tmp
         start(tmp_path / "run", monkeypatch, [], resume=True)
 
 BASE = [o for o in COLLECT if not o.startswith("evaluation.")]  # 12 + 2 x 6 train steps
+# These tests pin the evaluation without the uniform-random reference (test_random_reference_* covers it).
+BASE += ["evaluation.intrinsic_random_reference=false"]
 OFF = ["evaluation.should=false"]
 # Fresh test data every epoch: 2 episodes of 6 steps; final: 3 episodes.
 FRESH = ["evaluation.should=true", "evaluation.every=1", "evaluation.collect_test=true",

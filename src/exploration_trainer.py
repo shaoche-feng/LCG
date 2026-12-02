@@ -196,6 +196,11 @@ class ExplorationTrainer(StateDictMixin):
         self._intrinsic_eval = OmegaConf.select(cfg, "evaluation.intrinsic", default=True)
         if not isinstance(self._intrinsic_eval, bool):
             raise ValueError(f"evaluation.intrinsic must be true or false, got {self._intrinsic_eval!r}")
+        # Uniform-random reference episodes from the same reset seeds, scored by the same frozen scorer: the
+        # intrinsic-following ratio (random_reference). A configuration saved before this key has none.
+        self._random_reference = OmegaConf.select(cfg, "evaluation.intrinsic_random_reference", default=False)
+        if not isinstance(self._random_reference, bool):
+            raise ValueError(f"evaluation.intrinsic_random_reference must be true or false, got {self._random_reference!r}")
         if self._should_test and not collect_test and not self._is_static_dataset and not cfg.common.resume:
             raise ValueError("evaluation.collect_test=false reuses the run's test dataset, but a new run has none; "
                              "set evaluation.collect_test=true or evaluation.should=false")
@@ -239,6 +244,9 @@ class ExplorationTrainer(StateDictMixin):
         p = Path(cfg.static_dataset.path) if self._is_static_dataset else Path("dataset")
         self.train_dataset = Dataset(p / "train", "train_dataset", cfg.training.cache_in_ram, use_manager)
         self.test_dataset = Dataset(p / "test", "test_dataset", cache_in_ram=True)
+        # The random reference episodes stay in memory only (never written, saved or checkpointed).
+        self.random_reference_dataset = Dataset(p / "random_reference", "random_reference_dataset", cache_in_ram=True,
+                                                save_on_disk=False)
         self.train_dataset.load_from_default_path()
         self.test_dataset.load_from_default_path()
 
@@ -296,6 +304,10 @@ class ExplorationTrainer(StateDictMixin):
             )
             self._test_collector = make_collector(
                 test_env, self.agent.actor_critic, self.test_dataset, cfg.collection.test.epsilon, reset_every_collect=True
+            )
+            # Same test environment, uniform actions only (random_reference); every collect resets it.
+            self._random_reference_collector = make_collector(
+                test_env, self.agent.actor_critic, self.random_reference_dataset, 0.0, reset_every_collect=True
             )
 
         ######################################################
@@ -1075,6 +1087,7 @@ class ExplorationTrainer(StateDictMixin):
                     num_episodes=cfg.collection.test.num_episodes, num_final_episodes=cfg.collection.test.num_final_episodes,
                     epsilon=cfg.collection.test.epsilon, action_source=cfg.collection.train.mode,
                     env=OmegaConf.to_container(cfg.env.test), intrinsic=self._intrinsic_eval and self._method is not None,
+                    intrinsic_random_reference=self._random_reference and self._intrinsic_eval and self._method is not None,
                     intrinsic_note=INTRINSIC_UNITS_NOTE)
 
     def intrinsic_evaluation(self, final: bool, new_steps: int) -> Dict[str, Any]:
@@ -1104,6 +1117,10 @@ class ExplorationTrainer(StateDictMixin):
                 record.update(episode_record(*self._intrinsic.score_episode(episode)))
             records.append(record)
         row = evaluation_metrics(block, records)
+        reference = None
+        if reason is None and fresh and self._random_reference:
+            reference = self.random_reference(final, records)
+            row.update(random_reference_metrics(block, reference))
 
         if not fresh:
             kind = "dataset_diagnostic (reused test episodes, not the current policy)"
@@ -1115,6 +1132,8 @@ class ExplorationTrainer(StateDictMixin):
         if reason is None and any("intrinsic_scaled_return" not in r for r in records):
             say(f"Warning: no frozen reward scale{'; ' + self._scorer_restore_note if self._scorer_restore_note else ''}"
                 "; scaled returns are N/A")
+        if reference is not None:
+            say(random_reference_line(reference))
         intrinsic = dict(applicable=self._method is not None, scored=reason is None, reason=reason,
                          scorer=self._intrinsic.settings() if reason is None else None)
         status = dict(kind=kind, block=block, epoch=self.epoch, final=final, fresh=fresh,
@@ -1123,12 +1142,52 @@ class ExplorationTrainer(StateDictMixin):
                       pmpo_updates=int(self.agent.actor_critic.updates.item()))
         result = dict(status, protocol=self.evaluation_protocol(), intrinsic=intrinsic, episodes=records,
                       aggregate=aggregate(records))
+        if reference is not None:
+            result["random_reference"] = reference
         path = Path("evaluation") / (f"final_epoch_{self.epoch:05d}.json" if final else f"epoch_{self.epoch:05d}.json")
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(result, indent=2, default=str))
         if wandb.run is not None:  # the latest diagnostic of each block; per-episode details stay in the file
             wandb.summary[f"evaluation/{block}"] = dict(status, intrinsic=intrinsic, file=str(path))
         return row
+
+    def random_reference(self, final: bool, policy_records: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Uniform-random episodes from the policy test episodes' reset seeds (one each), scored by the same
+        frozen scorer, and the intrinsic-following ratio: the policy episodes' mean intrinsic score per scored
+        step over these episodes'. Above 1: the policy reaches what the scorer rates more novel than random
+        actions do from the same starts. Every RNG stream is restored afterwards, so nothing else in the run
+        changes; the episodes stay in memory and their environment steps are not added to the test-step
+        counters (they are in evaluation/*.json)."""
+        rng = rng_state()
+        rd = self.random_reference_dataset
+        seeds = [r["seed"] for r in policy_records]
+        key = f"{rd.name}/new_env_steps"
+        steps, records = 0, []
+        pbar = Progress(total=len(seeds), desc=f"{'Final evaluation' if final else 'Evaluation'} uniform-random "
+                        "reference episodes", unit="ep")
+        try:
+            rd.clear(keep_files=True)  # in memory only: no files to remove
+            for seed in seeds:
+                to_log = self._random_reference_collector.send(
+                    NumToCollect(episodes=1, mode="uniform", reset_seed=seed, progress=False))
+                steps += sum(row[key] for row in to_log if key in row)
+                pbar.update(1)
+            if rd.num_episodes != len(seeds):
+                raise RuntimeError(f"Random reference collection gave {rd.num_episodes} episodes for {len(seeds)} seeds")
+            for i, seed in enumerate(seeds):
+                episode = rd.load_episode(i)
+                records.append(dict(episode=i, seed=seed, length=len(episode),
+                                    **episode_record(*self._intrinsic.score_episode(episode))))
+        finally:
+            pbar.close()
+            rd.clear(keep_files=True)
+            set_rng_state(rng)
+        policy, uniform = per_step_raw(policy_records), per_step_raw(records)
+        ratio = policy / uniform if uniform > 0 else float("nan")
+        return dict(definition="intrinsic_following_ratio = policy episodes' raw intrinsic score per scored step / "
+                               "uniform-random episodes' (same reset seeds, same frozen scorer)",
+                    intrinsic_following_ratio=ratio, policy_raw_per_step=policy, random_raw_per_step=uniform,
+                    new_env_steps=int(steps), episodes=records, aggregate=aggregate(records))
 
     def test_diagnostics(self, final: bool = False) -> Logs:
         """A scheduled (or the final) test diagnostic: collect fresh test episodes if
@@ -1710,6 +1769,31 @@ def evaluation_metrics(block: str, records: List[Dict[str, Any]]) -> Dict[str, f
         row.update({f"{block}/seed_{r['seed']}/{key}": r[key] for r in records if r["seed"] is not None})
         row.update({f"{block}/{key}_{s}": stats[f"{key}_{s}"] for s in ("mean", "std")})
     return row
+
+
+def per_step_raw(records: List[Dict[str, Any]]) -> float:
+    """Raw intrinsic score per scored step, pooled over the episodes (nan when none was scored)."""
+    steps = sum(r.get("intrinsic_scored_steps", 0) for r in records)
+    return sum(r.get("intrinsic_raw_return", 0.0) for r in records) / steps if steps else float("nan")
+
+
+def random_reference_metrics(block: str, reference: Dict[str, Any]) -> Dict[str, float]:
+    """W&B keys of the random reference: the following ratio, both per-step scores, and the reference
+    episodes' raw return mean and std (their per-episode values stay in evaluation/*.json)."""
+    stats = reference["aggregate"]
+    row = {f"{block}/intrinsic_following_ratio": reference["intrinsic_following_ratio"],
+           f"{block}/intrinsic_raw_per_step_policy": reference["policy_raw_per_step"],
+           f"{block}/intrinsic_raw_per_step_random": reference["random_raw_per_step"]}
+    for s in ("mean", "std"):
+        if f"intrinsic_raw_return_{s}" in stats:
+            row[f"{block}/random_reference/intrinsic_raw_return_{s}"] = stats[f"intrinsic_raw_return_{s}"]
+    return row
+
+
+def random_reference_line(reference: Dict[str, Any]) -> str:
+    return (f"  intrinsic following: policy {reference['policy_raw_per_step']:.4g} / uniform random "
+            f"{reference['random_raw_per_step']:.4g} per step = {reference['intrinsic_following_ratio']:.3g} "
+            f"({len(reference['episodes'])} random episodes, same reset seeds)")
 
 
 def training_intrinsic_line(rows: Logs) -> str:

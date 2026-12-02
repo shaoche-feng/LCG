@@ -116,6 +116,10 @@ evaluation:
   # Score the test episodes with the current frozen intrinsic scorer (learned methods; results in
   # evaluation/*.json and W&B). Intrinsic returns are in method-specific units.
   intrinsic: True
+  # Also roll out uniform-random actions from the same reset seeds (in memory, RNG restored afterwards) and
+  # score them with the same frozen scorer: intrinsic_following_ratio = policy per-step score / random's
+  # (above 1: the exploration policy follows its intrinsic reward). Learned methods, fresh test episodes only.
+  intrinsic_random_reference: True
 
 world_model_env:
   _target_: envs.WorldModelEnvConfig

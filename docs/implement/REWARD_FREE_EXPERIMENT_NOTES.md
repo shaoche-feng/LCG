@@ -4764,3 +4764,25 @@ TV24, none in Clean; 0 object pixels under the panel on every active frame.
   `EnvCallTimeout`, both `EnvProcessLost`; `evaluate_policy` replays the episode in a new process on either, at
   most `EVAL_EPISODE_ATTEMPTS` times. Test hook `EVAL_ENV_WORKER_DIE_ONCE=<path>` (the first worker exits with code
   3 at its first step); a test checks the replayed evaluation equals the uninterrupted one.
+- Intrinsic-following ratio (2026-12-02): `evaluation.intrinsic_random_reference` (config/exploration.yaml: true; a
+  configuration saved before the key reads false). After each fresh, scored test evaluation of a learned method,
+  `ExplorationTrainer.random_reference` rolls out one uniform-random episode per reset seed of the policy episodes
+  (same test environment, its own collector, `mode=uniform`) and scores it with the same frozen scorer.
+  `intrinsic_following_ratio` = the policy episodes' raw intrinsic score per scored step / the random episodes'
+  (pooled over episodes; the scaled ratio is the same). Above 1: the exploration policy reaches what its scorer
+  rates more novel than random actions do from the same starts; about 1 or below: it does not follow its intrinsic
+  reward. W&B: `<block>/intrinsic_following_ratio`, `<block>/intrinsic_raw_per_step_policy`,
+  `<block>/intrinsic_raw_per_step_random`, `<block>/random_reference/intrinsic_raw_return_{mean,std}` (block
+  `test_eval` or `final_test_eval`); evaluation/*.json gains `random_reference` (per-episode records, the ratio and
+  the reference's `new_env_steps`) and `protocol.intrinsic_random_reference`; the terminal prints one "intrinsic
+  following" line. Isolation: every RNG stream is restored afterwards and the episodes live only in memory
+  (`save_on_disk=False`, emptied after scoring, never checkpointed), so training, the policy test episodes, their
+  scores and the test-step counters are identical to a run without it (tested); the reference's environment steps
+  are recorded only in the JSON. Cost: 4 extra episodes per periodic evaluation, 30 at the final one, plus their
+  scoring. Not applicable to uniform random (no scorer) or reused test data (`collect_test=false`).
+- Preset `lcg_predictor_div1000_100k` (2026-12-02, label `lcg-predictor-div1000`): `lcg_predictor_100k` with
+  `intrinsic_reward.fixed_divisor` 1000 (evaluation every 10 epochs, as for every method). Why: with 5000 the hopper
+  exploration policy stayed on the floor (late-epoch stand return 2.9, uniform 1.6); its policy reward was about
+  0.05 per imagined step and the exploration critic's gradient norm about 1.1 (clip 10, never reached), so the reward
+  may be too small against the critic's noise. 1000 gives about 0.25 per step; 500 (until 2026-11-30) clipped the
+  critic on most updates.

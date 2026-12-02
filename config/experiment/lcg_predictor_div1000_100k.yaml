@@ -1,0 +1,12 @@
+# @package _global_
+# lcg_predictor_100k with fixed_divisor 1000 instead of 5000 (label lcg-predictor-div1000).
+# Why 1000: with 5000 the policy reward is about 0.05 per imagined step (hopper) and the critic's gradient norm about 1,
+# never near the clip of 10; with 500 (until 2026-11-30) the critic was clipped on most updates. 1000 gives about
+# 0.25 per step, five times the signal, with the critic's gradient expected well under the clip.
+#
+#   GPU=0 PRESET=lcg_predictor_div1000_100k LABEL=lcg-predictor-div1000 bash scripts/pilot_explore.sh
+defaults:
+  - lcg_predictor_100k
+
+intrinsic_reward:
+  fixed_divisor: 1000.0

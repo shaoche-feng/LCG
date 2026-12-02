@@ -212,6 +212,60 @@ def assert_clean_terminal(lines):
     assert not any(a == b == "" for a, b in zip(lines, lines[1:]))
 
 
+# ---------------------------------------------------------------- uniform-random reference
+
+REFERENCE_KEYS = ("intrinsic_following_ratio", "intrinsic_raw_per_step_policy", "intrinsic_raw_per_step_random",
+                  "random_reference/intrinsic_raw_return_mean", "random_reference/intrinsic_raw_return_std")
+
+
+def test_random_reference_scores_uniform_episodes_from_the_same_seeds_and_changes_nothing_else(tmp_path, monkeypatch):
+    """evaluation.intrinsic_random_reference: after each fresh, scored evaluation, one uniform-random episode per
+    reset seed, scored by the same frozen scorer; the ratio of the per-step scores goes to W&B and the JSON. The run
+    is otherwise identical to one without it: training, policy test episodes and their scores, test-step counters."""
+    on_overrides = [o for o in BASE if o != "evaluation.intrinsic_random_reference=false"] + SEEDED
+    off, logs_off = launch(tmp_path / "off", monkeypatch, TINY, BASE + SEEDED)
+    run(off)
+    off_saved = {n: json.loads(Path(f"evaluation/{n}.json").read_text()) for n in ("epoch_00002", "final_epoch_00002")}
+    monkeypatch.undo()
+    on, logs_on = launch(tmp_path / "on", monkeypatch, TINY, on_overrides)
+    run(on)
+    # One extra reset per seed, right after the policy episodes of the same evaluation.
+    assert SeedEnv.resets[1:] == SEEDS * 4 + [11, 12] * 2
+    assert_same_training(off, on)
+    assert training_rows(logs_off) == training_rows(logs_on)
+    assert on.num_test_steps == off.num_test_steps == 60  # the reference steps are not test-step counters
+    for name, block, seeds in (("epoch_00002", "test_eval", SEEDS), ("final_epoch_00002", "final_test_eval", [11, 12])):
+        saved = json.loads(Path(f"evaluation/{name}.json").read_text())
+        assert saved["episodes"] == off_saved[name]["episodes"]  # same policy episodes, same scores
+        assert saved["protocol"]["intrinsic_random_reference"] and not off_saved[name]["protocol"]["intrinsic_random_reference"]
+        assert "random_reference" not in off_saved[name]
+        ref = saved["random_reference"]
+        assert [r["seed"] for r in ref["episodes"]] == seeds and all(r["length"] == 6 for r in ref["episodes"])
+        assert ref["new_env_steps"] == 6 * len(seeds)
+        policy = sum(r["intrinsic_raw_return"] for r in saved["episodes"]) / sum(
+            r["intrinsic_scored_steps"] for r in saved["episodes"])
+        uniform = sum(r["intrinsic_raw_return"] for r in ref["episodes"]) / sum(
+            r["intrinsic_scored_steps"] for r in ref["episodes"])
+        assert ref["policy_raw_per_step"] == pytest.approx(policy) and ref["random_raw_per_step"] == pytest.approx(uniform)
+        assert ref["intrinsic_following_ratio"] == pytest.approx(policy / uniform)
+        epoch = None if name.startswith("final") else 2
+        row = merged(logs_on, f"{block}/", epoch)
+        assert set(row) == eval_keys(block, seeds) | {f"{block}/{k}" for k in REFERENCE_KEYS}
+        assert row[f"{block}/intrinsic_following_ratio"] == pytest.approx(policy / uniform)
+        assert set(merged(logs_off, f"{block}/", epoch)) == eval_keys(block, seeds)
+    assert on.random_reference_dataset.num_episodes == 0  # in memory only, emptied after scoring
+    assert not (tmp_path / "on" / "dataset" / "random_reference").exists()
+
+
+def test_random_reference_needs_a_learned_method_and_fresh_episodes(tmp_path, monkeypatch):
+    on = [o for o in BASE if o != "evaluation.intrinsic_random_reference=false"]
+    uniform, logs = launch(tmp_path / "uniform", monkeypatch, TINY, on + UNIFORM + SEEDED)
+    run(uniform)
+    assert SeedEnv.resets[1:] == SEEDS * 2 + [11, 12]  # no reference episodes: nothing scores them
+    assert not [k for _, r in logs for k in r if "intrinsic_following" in k]
+    assert "random_reference" not in json.loads(Path("evaluation/final_epoch_00002.json").read_text())
+
+
 # ---------------------------------------------------------------- seeded episodes, alignment
 
 def test_seeded_test_episodes_are_labeled_counted_scored_and_saved(tmp_path, monkeypatch):
