@@ -1,0 +1,20 @@
+# @package _global_
+# Downstream controller tuning (scripts/control_downstream.sh, TUNING=acrobot/<this file's name>).
+# Imagination, entropy 0.01 (entropy 0.05 collapsed acrobot in the real environment), prior refreshed every 100 updates.
+# The task policy starts from the Plan2Explore acrobot exploration actor (final checkpoint, epoch 190 = the 100k
+# milestone); the critic stays fresh. Only for LABEL=plan2explore RUN_GROUPS=acrobot with the 100k milestone.
+control_tuning:
+  name: adv_div20_refresh100_entropy0p01_p2e_init_acrobot
+  description: imagination; advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 100, entropy_coef 0.01; actor initialized from the Plan2Explore acrobot exploration actor
+
+agent:
+  actor_critic:
+    actor_objective: advantage_weighted
+    advantage_weight_cap: 5.0
+    prior_refresh_interval: 100
+    entropy_coef: 0.01
+
+actor_critic:
+  training:
+    reward_divisor: 20.0
+    actor_init: outputs/plan2explore/acrobot/seed_0/checkpoints/state.pt

@@ -1,0 +1,25 @@
+# @package _global_
+# Downstream controller tuning (scripts/control_downstream.sh, TUNING=acrobot/<this file's name>).
+# Diagnostic: acrobot/real_adv_div1_fixedprior_entropy0p01_p2e_init_acrobot (swingup 47.0) with 20,000 policy updates
+# instead of 10,000, to see whether acrobot is short of training rather than badly configured.
+# The task policy starts from the Plan2Explore acrobot exploration actor (final checkpoint, epoch 190 = the 100k
+# milestone); the critic stays fresh. Only for LABEL=plan2explore RUN_GROUPS=acrobot with the 100k milestone.
+control_tuning:
+  name: real_adv_div1_fixedprior_entropy0p01_p2e_init_steps20000_acrobot
+  description: real environment; advantage_weighted (cap 5), reward_divisor 1, fixed prior (the KL to the Plan2Explore actor, never refreshed), entropy_coef 0.01, 20000 policy updates; actor initialized from the Plan2Explore acrobot exploration actor (diagnostic)
+
+downstream:
+  policy_env: real
+
+agent:
+  actor_critic:
+    actor_objective: advantage_weighted
+    advantage_weight_cap: 5.0
+    fixed_prior: true  # prior = the Plan2Explore actor (actor_init loads it into the prior too)
+    entropy_coef: 0.01
+
+actor_critic:
+  training:
+    steps: 20000
+    reward_divisor: 1.0
+    actor_init: outputs/plan2explore/acrobot/seed_0/checkpoints/state.pt
