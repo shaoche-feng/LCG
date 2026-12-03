@@ -4,14 +4,14 @@ set -euo pipefail
 # Downstream controller tuning: adapt one method's milestone (default: 100k) with a controller configuration
 # from config/control_tuning/<TUNING>.yaml. Same structure as pilot_downstream.sh. Run inside tmux.
 #
-#   GPU=0 LABEL=plan2explore RUN_GROUPS=hopper TASKS=stand TUNING=hopper-stand/adv bash scripts/control_downstream.sh
-#   GPU=1 LABEL=plan2explore RUN_GROUPS=hopper TASKS=stand TUNING=hopper-stand/reward_div20 bash scripts/control_downstream.sh
+#   GPU=0 LABEL=plan2explore RUN_GROUPS=hopper TASKS=stand TUNING=hopper/hopper_r500_e0p05 bash scripts/control_downstream.sh
+#   GPU=1 LABEL=laplace-ensemble RUN_GROUPS=walker TASKS=walk TUNING=walker/walker_r100_e0p01 bash scripts/control_downstream.sh
 #
 # LABEL       method whose exploration run is adapted (outputs/<LABEL>/<group>/seed_<EXPLORATION_SEED>), e.g.
 #             uniform | plan2explore | full-ensemble | laplace-ensemble | lcg | lcg-data-scaled | lcg-predictor |
 #             lcg-predictor-div5000
 # TUNING      a file in config/control_tuning/ without .yaml, by its path there: <folder>/<name> (configurations are
-#             grouped in folders by the task they were made for, e.g. hopper-stand/adv_div20); passed
+#             grouped in folders by domain, e.g. hopper/hopper_r500_e0p05; earlier ones under archive/); passed
 #             as +control_tuning=<TUNING>, so each run's saved config.yaml records its settings. Outputs, logs and
 #             W&B names use <name> alone (file names are unique across the folders).
 # RUN_GROUPS  comma-separated task groups (below), e.g. hopper or hopper,acrobot (required)
@@ -55,8 +55,19 @@ TASKS="${TASKS:-}"
 MILESTONE_STEPS="${MILESTONE_STEPS:-100000}"
 
 # One W&B project per task group and task for the tuning runs, shared by methods, configurations and seeds:
-# <TUNING_PROJECT_PREFIX>-<group>-<task>.
+# <TUNING_PROJECT_PREFIX>-<group>-<task>. Runs are grouped by task (<domain>-<task>, e.g. walker-stand) and named
+# <method>-<cell>[-es<N>][-ds<M>] (seeds only when not 0), e.g. lcgp-div5000-r500_e0p05: METHOD_SHORT abbreviates the
+# label, the cell is the configuration name without its group prefix (walker_r500_e0p05 -> r500_e0p05; other names,
+# e.g. archive/ ones, stay whole). scripts/wandb_controller_grid.py uses the same short method names.
 TUNING_PROJECT_PREFIX="${TUNING_PROJECT_PREFIX:-control-tuning}"
+case "$LABEL" in
+    plan2explore) METHOD_SHORT=p2e ;;
+    lcg-predictor-div5000) METHOD_SHORT=lcgp-div5000 ;;
+    laplace-ensemble) METHOD_SHORT=laplace ;;
+    full-ensemble) METHOD_SHORT=ensemble ;;
+    lcg-data-scaled-div1000) METHOD_SHORT=lcgds-div1000 ;;
+    *) METHOD_SHORT="$LABEL" ;;
+esac
 
 TUNING_FILE="$REPO_ROOT/config/control_tuning/$TUNING.yaml"
 USES_ACTOR_INIT=0  # the configuration starts the task policy from an exploration actor (see above)
@@ -75,16 +86,22 @@ export PYTHONUNBUFFERED=1
 # Group label | actual dm_control domain | adapted tasks
 TASK_GROUPS=(
     'walker|walker|stand,walk,run'
-    'hopper|hopper|stand,hop'
-    'acrobot|acrobot|swingup,swingup_sparse'
     'cartpole-balance|cartpole|balance,balance_sparse'
     'cartpole-swingup|cartpole|swingup,swingup_sparse'
-    'humanoid|humanoid|stand,walk,run,run_pure_state'
-    'humanoid_CMU|humanoid_CMU|stand,walk,run'
+    'hopper|hopper|stand,hop'
+    'acrobot|acrobot|swingup,swingup_sparse'
 )
 
 contains() {  # contains <comma-separated list> <item>
     [[ ",$1," == *",$2,"* ]]
+}
+
+group_domain() {  # group_domain <task group>: its dm_control domain (TASK_GROUPS)
+    local entry group domain tasks
+    for entry in "${TASK_GROUPS[@]}"; do
+        IFS='|' read -r group domain tasks <<< "$entry"
+        if [[ "$group" == "$1" ]]; then printf '%s' "$domain"; return; fi
+    done
 }
 
 milestone_name() {  # milestone_name <collected steps>  (data/milestone.py milestone_name)
@@ -153,7 +170,11 @@ run_downstream() {
         printf 'Task policy starts from: %s\n' "${init[0]#*=}"
     fi
 
-    # One W&B run, named and grouped ${LABEL}-${TUNING_NAME}-${log_name}, shared by the selected milestones.
+    # One W&B run, shared by the selected milestones: group <domain>-<task>, name <method>-<cell>[-es<N>][-ds<M>].
+    local cell="${TUNING_NAME#"${group//-/_}_"}"
+    local wandb_name="${METHOD_SHORT}-${cell}"
+    if (( EXPLORATION_SEED != 0 )); then wandb_name+="-es${EXPLORATION_SEED}"; fi
+    if (( ADAPTATION_SEED != 0 )); then wandb_name+="-ds${ADAPTATION_SEED}"; fi
     "$PYTHON" -u src/downstream_main.py \
         "+control_tuning=$TUNING" \
         "initialization.milestones_dir=$milestones_dir" \
@@ -165,8 +186,8 @@ run_downstream() {
         "common.devices=$GPU" \
         wandb.mode=online \
         "wandb.project=${TUNING_PROJECT_PREFIX}-${group}-${task}" \
-        "wandb.group=${LABEL}-${TUNING_NAME}-${log_name}" \
-        "wandb.name=${LABEL}-${TUNING_NAME}-${log_name}" \
+        "wandb.group=$(group_domain "$group")-${task}" \
+        "wandb.name=${wandb_name}" \
         > >(tee "$log_file") \
         2> >(tee "${log_file%.log}.stderr.log" >&2)
 }

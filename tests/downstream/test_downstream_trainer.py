@@ -2135,32 +2135,23 @@ CONTROL_TUNING = {"baseline": ("sign", 1.0, "imagination"), "adv": ("advantage_w
                   "real_adv_div20_refresh50_entropy0p03": ("advantage_weighted", 20.0, "real"),
                   "real_adv_div20_refresh50_entropy0p1": ("advantage_weighted", 20.0, "real"),
                   "real_adv_div20_refresh100_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "real"),
-                  "adv_div20_refresh100_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "imagination"),
                   "sign_refresh500_p2e_init": ("sign", 1.0, "imagination"),
                   "sign_refresh500_p2e_init_div20": ("sign", 20.0, "imagination"),
                   "adv_refresh500_p2e_init": ("advantage_weighted", 1.0, "imagination"),
-                  "adv_refresh500_p2e_init_div20": ("advantage_weighted", 20.0, "imagination"),
-                  "adv_div20_refresh100_entropy0p01_p2e_init": ("advantage_weighted", 20.0, "imagination"),
-                  "adv_div20_refresh500_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "imagination"),
                   "sign_div20_refresh100_entropy0p05_p2e_init": ("sign", 20.0, "imagination"),
                   "adv_div20_refresh50_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "imagination"),
                   "adv_div20_refresh500_entropy0p05_p2e_init_steps20000": ("advantage_weighted", 20.0, "imagination"),
-                  "adv_div20_refresh500_entropy0p1_p2e_init": ("advantage_weighted", 20.0, "imagination"),
                   "real_adv_div20_refresh500_entropy0p01_p2e_init": ("advantage_weighted", 20.0, "real"),
                   "real_adv_div20_refresh500_entropy0p05_p2e_init": ("advantage_weighted", 20.0, "real"),
                   "real_adv_div20_refresh500_entropy0p1_p2e_init": ("advantage_weighted", 20.0, "real"),
                   "real_adv_div20_refresh100_entropy0p01_p2e_init": ("advantage_weighted", 20.0, "real"),
                   "real_adv_div20_refresh100_entropy0p1_p2e_init": ("advantage_weighted", 20.0, "real"),
-                  "adv_div20_refresh100_entropy0p1_p2e_init": ("advantage_weighted", 20.0, "imagination"),
                   "real_adv_div20_refresh100_entropy0p05_p2e_init_steps20000": ("advantage_weighted", 20.0, "real"),
                   "real_adv_div20_refresh500_entropy0p05_p2e_init_acrobot": ("advantage_weighted", 20.0, "real"),
                   "real_adv_div20_refresh500_entropy0p05_p2e_init_cartpole_balance": ("advantage_weighted", 20.0, "real"),
                   "real_adv_div20_refresh500_entropy0p05_p2e_init_cartpole_swingup": ("advantage_weighted", 20.0, "real"),
                   "real_adv_div20_refresh500_entropy0p05_p2e_init_walker": ("advantage_weighted", 20.0, "real"),
                   "adv_div20_refresh500_entropy0p05_p2e_init_acrobot": ("advantage_weighted", 20.0, "imagination"),
-                  "adv_div20_refresh500_entropy0p05_p2e_init_cartpole_balance": ("advantage_weighted", 20.0, "imagination"),
-                  "adv_div20_refresh500_entropy0p05_p2e_init_cartpole_swingup": ("advantage_weighted", 20.0, "imagination"),
-                  "adv_div20_refresh500_entropy0p05_p2e_init_walker": ("advantage_weighted", 20.0, "imagination"),
                   "real_adv_div20_refresh500_entropy0p05_p2e_init_gamma0p995_acrobot": ("advantage_weighted", 20.0, "real"),
                   "real_adv_div20_refresh500_entropy0p05_p2e_init_horizon20_acrobot": ("advantage_weighted", 20.0, "real"),
                   "real_adv_div1_refresh500_entropy0p01_p2e_init_acrobot": ("advantage_weighted", 1.0, "real"),
@@ -2169,16 +2160,13 @@ CONTROL_TUNING = {"baseline": ("sign", 1.0, "imagination"), "adv": ("advantage_w
                   "real_adv_div1_fixedprior_kl1_entropy0p01_p2e_init_acrobot": ("advantage_weighted", 1.0, "real"),
                   "real_adv_div1_refresh100_entropy0p01_p2e_init_acrobot": ("advantage_weighted", 1.0, "real"),
                   "real_adv_div1_fixedprior_entropy0p01_p2e_init_steps20000_acrobot": ("advantage_weighted", 1.0, "real"),
-                  "adv_div20_fixedprior_entropy0p01_p2e_init_acrobot": ("advantage_weighted", 20.0, "imagination"),
-                  "adv_div20_refresh500_entropy0p01_p2e_init_acrobot": ("advantage_weighted", 20.0, "imagination"),
-                  "adv_div20_refresh100_entropy0p01_p2e_init_acrobot": ("advantage_weighted", 20.0, "imagination"),
-                  **{f"adv_div20_refresh{_r}_entropy{_e}_p2e_init{_h}_walker": ("advantage_weighted", 20.0, "imagination")
-                     for _r, _e, _h in ((100, "0p01", ""), (100, "0p05", ""), (100, "0p1", ""), (500, "0p01", ""),
-                                        (500, "0p1", ""), (500, "0p05", "_horizon5"), (500, "0p05", "_horizon15"))},
-                  **{f"adv_div20_refresh{_r}_entropy{_e}_p2e_init{_h}_cartpole_{_g}": ("advantage_weighted", 20.0, "imagination")
-                     for _g in ("balance", "swingup")
-                     for _r, _e, _h in ((100, "0p01", ""), (100, "0p05", ""), (100, "0p1", ""), (500, "0p01", ""),
-                                        (500, "0p1", ""), (100, "0p01", "_horizon15"))}}
+                  **{f"adv_div20_refresh500_entropy0p05_p2e_init_horizon{_h}_walker": ("advantage_weighted", 20.0, "imagination")
+                     for _h in (5, 15)},
+                  **{f"adv_div20_refresh100_entropy0p01_p2e_init_horizon15_cartpole_{_g}": ("advantage_weighted", 20.0,
+                                                                                         "imagination")
+                     for _g in ("balance", "swingup")}}
+# Configurations other than the method-comparison grid live in config/control_tuning/archive/<folder>/; the grid
+# (CONTROL_TUNING_GRID below) is <domain>_r{100,500}_e{0p01,0p05,0p1} and acrobot's 3 cells.
 # Further controller settings a configuration changes (name -> {key: value}).
 CONTROL_TUNING_EXTRA = {
     f"real_adv_div20_refresh{refresh}_entropy{name}": {
@@ -2279,8 +2267,30 @@ for _name, _refresh, _entropy in (("real_adv_div20_refresh500_entropy0p01_p2e_in
         CONTROL_TUNING_EXTRA[_name]["agent.actor_critic.entropy_coef"] = _entropy
 
 
+# The method-comparison grid (docs/implement/CONTROLLER_TUNING.md), renamed 2026-12-03: 6 cells per domain
+# (prior_refresh_interval {100, 500} x entropy_coef {0.01, 0.05, 0.1}, horizon 10) and acrobot's 3 cells (entropy 0.01:
+# fixed prior, refresh 500, refresh 100). actor_init holds the Plan2Explore path; control_downstream.sh replaces it.
+CONTROL_TUNING_GRID = {}
+for _prefix, _group in (("walker", "walker"), ("cartpole_balance", "cartpole-balance"),
+                        ("cartpole_swingup", "cartpole-swingup"), ("hopper", "hopper")):
+    for _refresh in (100, 500):
+        for _ename, _entropy in (("0p01", 0.01), ("0p05", 0.05), ("0p1", 0.1)):
+            _extra = {"actor_critic.training.actor_init": f"outputs/plan2explore/{_group}/seed_0/checkpoints/state.pt"}
+            if _refresh != 500:  # 500 is the default
+                _extra["agent.actor_critic.prior_refresh_interval"] = _refresh
+            if _entropy != 0.01:  # 0.01 is the default
+                _extra["agent.actor_critic.entropy_coef"] = _entropy
+            CONTROL_TUNING_GRID[f"{_prefix}_r{_refresh}_e{_ename}"] = _extra
+CONTROL_TUNING_GRID["acrobot_fixedprior_e0p01"] = {**_ACROBOT, "agent.actor_critic.fixed_prior": True}
+CONTROL_TUNING_GRID["acrobot_r500_e0p01"] = dict(_ACROBOT)
+CONTROL_TUNING_GRID["acrobot_r100_e0p01"] = {**_ACROBOT, "agent.actor_critic.prior_refresh_interval": 100}
+for _name, _extra in CONTROL_TUNING_GRID.items():
+    CONTROL_TUNING[_name] = ("advantage_weighted", 20.0, "imagination")
+    CONTROL_TUNING_EXTRA[_name] = _extra
+
+
 def test_control_tuning_configs_change_only_the_named_controller_settings(tmp_path, monkeypatch):
-    # Grouped in folders by the task they were made for; the file names (outputs, logs, W&B) stay unique.
+    # Grouped in folders by domain (earlier ones under archive/); the file names (outputs, logs, W&B) stay unique.
     folder = ROOT / "config/control_tuning"
     paths = {p.stem: p.relative_to(folder).with_suffix("").as_posix() for p in folder.glob("**/*.yaml")}
     assert len(paths) == len(list(folder.glob("**/*.yaml")))
@@ -2305,7 +2315,7 @@ def test_control_tuning_configs_change_only_the_named_controller_settings(tmp_pa
             expected.add("actor_critic.training.reward_divisor")
         assert set(changed) == expected, (name, changed)
     # A trainer takes the record: it is saved with the run's configuration.
-    trainer = make_trainer(build_milestone(tmp_path), monkeypatch, extra=["+control_tuning=hopper-stand/adv_div20"])
+    trainer = make_trainer(build_milestone(tmp_path), monkeypatch, extra=["+control_tuning=archive/hopper-stand/adv_div20"])
     saved = OmegaConf.load(trainer._work_dir / "config.yaml")
     assert saved.control_tuning.name == "adv_div20" and trainer.reward_divisor == 20.0
     assert trainer.agent.actor_critic.cfg.actor_objective == "advantage_weighted"

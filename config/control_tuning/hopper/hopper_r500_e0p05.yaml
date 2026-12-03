@@ -1,0 +1,22 @@
+# @package _global_
+# Downstream controller grid cell (scripts/control_downstream.sh, TUNING=hopper/hopper_r500_e0p05); the per-domain grids and
+# their results are in docs/implement/CONTROLLER_TUNING.md ("Method-comparison controller grid").
+# Imagination (the milestone's world model and learned reward), horizon 10: advantage_weighted (cap 5),
+# reward_divisor 20, prior_refresh_interval 500, entropy_coef 0.05. The task policy starts from the adapted method's own exploration actor:
+# control_downstream.sh replaces actor_init below with outputs/<LABEL>/hopper/seed_<N>/checkpoints/state.pt
+# (the line marks the cell as actor-initialized); the critic stays fresh. Earlier name: hopper-stand/adv_div20_refresh500_entropy0p05_p2e_init.
+control_tuning:
+  name: hopper_r500_e0p05
+  description: imagination, horizon 10; advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 500, entropy_coef 0.05; actor initialized from the method's own exploration actor
+
+agent:
+  actor_critic:
+    actor_objective: advantage_weighted
+    advantage_weight_cap: 5.0
+    prior_refresh_interval: 500
+    entropy_coef: 0.05
+
+actor_critic:
+  training:
+    reward_divisor: 20.0
+    actor_init: outputs/plan2explore/hopper/seed_0/checkpoints/state.pt  # replaced per method by control_downstream.sh

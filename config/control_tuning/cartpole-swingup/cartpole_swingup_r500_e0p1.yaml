@@ -1,0 +1,22 @@
+# @package _global_
+# Downstream controller grid cell (scripts/control_downstream.sh, TUNING=cartpole-swingup/cartpole_swingup_r500_e0p1); the per-domain grids and
+# their results are in docs/implement/CONTROLLER_TUNING.md ("Method-comparison controller grid").
+# Imagination (the milestone's world model and learned reward), horizon 10: advantage_weighted (cap 5),
+# reward_divisor 20, prior_refresh_interval 500, entropy_coef 0.1. The task policy starts from the adapted method's own exploration actor:
+# control_downstream.sh replaces actor_init below with outputs/<LABEL>/cartpole-swingup/seed_<N>/checkpoints/state.pt
+# (the line marks the cell as actor-initialized); the critic stays fresh. Earlier name: cartpole-swingup/adv_div20_refresh500_entropy0p1_p2e_init_cartpole_swingup.
+control_tuning:
+  name: cartpole_swingup_r500_e0p1
+  description: imagination, horizon 10; advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 500, entropy_coef 0.1; actor initialized from the method's own exploration actor
+
+agent:
+  actor_critic:
+    actor_objective: advantage_weighted
+    advantage_weight_cap: 5.0
+    prior_refresh_interval: 500
+    entropy_coef: 0.1
+
+actor_critic:
+  training:
+    reward_divisor: 20.0
+    actor_init: outputs/plan2explore/cartpole-swingup/seed_0/checkpoints/state.pt  # replaced per method by control_downstream.sh
