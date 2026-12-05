@@ -14,7 +14,8 @@ _spec.loader.exec_module(grid)
 
 
 def make_run(root, label, name, group, task, *, refresh=500, entropy=0.05, horizon=10, fixed_prior=None,
-             policy_env="imagination", divisor=20.0, steps=10000, ds=0, returns=None, evaluate=True):
+             policy_env="imagination", divisor=20.0, steps=10000, ds=0, returns=None, evaluate=True,
+             other_run=False):
     run = root / label / name / group / "seed_0/downstream/steps_100000" / task / f"seed_{ds}"
     run.mkdir(parents=True)
     actor_critic = dict(actor_objective="advantage_weighted", advantage_weight_cap=5.0, gamma=0.985, lambda_=0.95,
@@ -25,7 +26,8 @@ def make_run(root, label, name, group, task, *, refresh=500, entropy=0.05, horiz
                downstream=dict(task_name=task, seed=ds, policy_env=policy_env), world_model_env=dict(horizon=horizon),
                rew_end_model=dict(training=dict(steps=5000)),
                actor_critic=dict(training=dict(steps=steps, reward_divisor=divisor,
-                                               actor_init=f"outputs/{label}/{group}/seed_0/checkpoints/state.pt")))
+                                               actor_init=f"outputs/{label}/{group}/seed_0/checkpoints/state.pt",
+                                               actor_init_other_run=other_run)))
     (run / "config.yaml").write_text(yaml.safe_dump(cfg))
     (run / "wandb_run.json").write_text(json.dumps(dict(id="abc123", project=f"control-tuning-{group}-{task}")))
     if evaluate:
@@ -53,6 +55,7 @@ def test_dry_run_classifies_cells_from_the_config_and_writes_the_csv(tmp_path, m
     make_run(root, "plan2explore", "div1", "hopper", "stand", divisor=1.0)
     make_run(root, "plan2explore", "steps20000", "hopper", "hop", steps=20000)
     make_run(root, "plan2explore", "acro_e005", "acrobot", "swingup", entropy=0.05)
+    make_run(root, "laplace-ensemble", "swap", "hopper", "stand", other_run=True)  # actor x world-model swap
 
     monkeypatch.setitem(sys.modules, "wandb", None)  # a dry run never imports wandb
     csv_path = tmp_path / "summary.csv"
@@ -74,8 +77,9 @@ def test_dry_run_classifies_cells_from_the_config_and_writes_the_csv(tmp_path, m
     skipped = out.split("Skipped (not grid runs): ")[1].splitlines()[0]
     assert all(reason in skipped for reason in ("1 real environment", "1 cell not in the grid",
                                                 "1 actor_critic.training.reward_divisor=1.0",
-                                                "1 actor_critic.training.steps=20000"))
-    assert "6 grid / extra runs, 4 skipped" in out
+                                                "1 actor_critic.training.steps=20000",
+                                                "1 another method's actor"))
+    assert "6 grid / extra runs, 5 skipped" in out
 
 
 def test_same_cell_twice_on_one_host_is_marked_duplicate(tmp_path):

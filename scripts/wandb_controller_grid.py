@@ -76,6 +76,8 @@ def classify(cfg: Dict[str, Any], group: str) -> Tuple[Optional[str], Optional[s
             return None, None, horizon, f"{'.'.join(keys)}={got!r} (grid: {value!r})"
     if not select(cfg, ("actor_critic", "training", "actor_init")):
         return None, None, horizon, "no exploration-actor initialization"
+    if select(cfg, ("actor_critic", "training", "actor_init_other_run"), False):
+        return None, None, horizon, "another method's actor (actor x world-model swap)"
     entropy = select(cfg, ("agent", "actor_critic", "entropy_coef"))
     if entropy not in ENTROPIES:
         return None, None, horizon, f"entropy_coef={entropy!r}"

@@ -189,7 +189,9 @@ class DownstreamTrainer:
         self.actor_init = None
         init_path = OmegaConf.select(cfg, "actor_critic.training.actor_init", default=None)
         if init_path is not None and not resume:
-            self.actor_init = load_exploration_actor(self.agent.actor_critic, Path(init_path), self.member_sha256)
+            self.actor_init = load_exploration_actor(
+                self.agent.actor_critic, Path(init_path), self.member_sha256,
+                other_run=bool(OmegaConf.select(cfg, "actor_critic.training.actor_init_other_run", default=False)))
         self.agent.rew_end_model.debug_metrics = bool(OmegaConf.select(cfg, "rew_end_model.debug_metrics", default=False))
         self.rew_end_opt = configure_opt(self.agent.rew_end_model, **cfg.rew_end_model.optimizer)
         self.rew_end_lr_sched = get_lr_sched(self.rew_end_opt, cfg.rew_end_model.training.lr_warmup_steps)
@@ -718,21 +720,26 @@ class TaskRewardScale:
         return rew / self.divisor
 
 
-def load_exploration_actor(model: PMPOBeta, path: Path, member_sha256: str) -> Dict[str, Any]:
+def load_exploration_actor(model: PMPOBeta, path: Path, member_sha256: str, other_run: bool = False) -> Dict[str, Any]:
     """actor_critic.training.actor_init: start the task policy from an exploration run's actor. path: the run's
     checkpoints/state.pt or checkpoints/agent_versions/agent_epoch_N.pt, which must hold the milestone's own frozen
     denoiser (same content hash: the policy the milestone's data was collected with at that point) and the same
     controller settings except the imagination horizon. Only the actor is taken; its prior and initial snapshots start equal to it (kl_prior and
     kl_initial measure movement away from it). The critic, slow critic, optimizers and update counter stay fresh: the
-    exploration critic valued the intrinsic reward. Returns the provenance record."""
+    exploration critic valued the intrinsic reward. other_run (actor_critic.training.actor_init_other_run): accept
+    another run's actor (the actor x world-model swap); only the denoiser check is skipped, and the provenance records
+    it. Returns the provenance record."""
     if not path.is_file():
         raise FileNotFoundError(f"actor_critic.training.actor_init: no exploration checkpoint at {path}")
     state = torch.load(path, map_location="cpu", weights_only=False)
     agent = state["agent"] if isinstance(state, dict) and "agent" in state else state
     denoiser = {k[len("denoiser."):]: v for k, v in agent.items() if k.startswith("denoiser.")}
-    if not denoiser or state_sha256(denoiser) != member_sha256:
+    denoiser_sha256 = state_sha256(denoiser) if denoiser else None
+    own = denoiser_sha256 == member_sha256
+    if not own and not other_run:
         raise ValueError(f"actor_critic.training.actor_init: {path} does not hold this milestone's denoiser (another run "
-                         f"or epoch); its policy did not collect this milestone's data")
+                         f"or epoch); its policy did not collect this milestone's data (set "
+                         f"actor_critic.training.actor_init_other_run=true to use it deliberately)")
     extra = agent.get("actor_critic._extra_state") or {}
     # The imagination horizon is not compared: it sets the rollout length the actor is trained on, not what its
     # weights mean (the actor maps the same frame stack to the same action distribution at any horizon).
@@ -748,7 +755,7 @@ def load_exploration_actor(model: PMPOBeta, path: Path, member_sha256: str) -> D
     updates = agent.get("actor_critic.updates")
     return dict(path=str(path.resolve()), actor_sha256=state_sha256(actor), epoch=state.get("epoch"),
                 exploration_updates=None if updates is None else int(updates),
-                exploration_horizon=exploration_horizon)
+                exploration_horizon=exploration_horizon, other_run=not own, checkpoint_denoiser_sha256=denoiser_sha256)
 
 
 def check_reward_divisor(value: Any) -> float:

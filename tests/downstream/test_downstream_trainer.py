@@ -2407,3 +2407,18 @@ def test_actor_init_starts_the_task_policy_from_the_exploration_actor(tmp_path, 
     with pytest.raises(ValueError, match="does not hold this milestone's denoiser"):
         make_trainer(build_milestone(tmp_path / "m2"), monkeypatch,
                      extra=[f"actor_critic.training.actor_init={(tmp_path / 'other.pt').as_posix()}"])
+    assert trainer.actor_init["other_run"] is False
+
+    # actor_init_other_run: another run's actor is accepted deliberately (the actor x world-model swap) and recorded;
+    # the controller settings are still compared.
+    swap = make_trainer(build_milestone(tmp_path / "m3"), monkeypatch,
+                        extra=[f"actor_critic.training.actor_init={(tmp_path / 'other.pt').as_posix()}",
+                               "actor_critic.training.actor_init_other_run=true"])
+    assert states_equal(swap.agent.actor_critic.actor.state_dict(), exploration_actor)
+    assert swap.actor_init["other_run"] is True and swap.provenance()["actor_init"]["other_run"] is True
+    assert swap.actor_init["checkpoint_denoiser_sha256"] != swap.member_sha256
+    with pytest.raises(ValueError, match="differs from the downstream controller"):
+        make_trainer(build_milestone(tmp_path / "m4"), monkeypatch,
+                     extra=[f"actor_critic.training.actor_init={(tmp_path / 'other.pt').as_posix()}",
+                            "actor_critic.training.actor_init_other_run=true",
+                            "agent.actor_critic.imagination_history=replay_prompt"])

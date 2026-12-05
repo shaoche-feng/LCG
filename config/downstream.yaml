@@ -154,3 +154,7 @@ actor_critic:
     # checkpoints/agent_versions/agent_epoch_N.pt) holding this milestone's denoiser: its actor starts the task policy
     # (the critic stays fresh); see load_exploration_actor.
     actor_init: null
+    # true: actor_init may come from another exploration run (another method's actor on this milestone: the actor x
+    # world-model swap). Only the own-denoiser check is skipped (the controller settings are still compared); the
+    # provenance records other_run and the checkpoint's denoiser hash. false: another run's actor is refused.
+    actor_init_other_run: false

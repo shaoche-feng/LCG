@@ -60,20 +60,39 @@ MILESTONE_STEPS="${MILESTONE_STEPS:-100000}"
 # label, the cell is the configuration name without its group prefix (walker_r500_e0p05 -> r500_e0p05; other names,
 # e.g. archive/ ones, stay whole). scripts/wandb_controller_grid.py uses the same short method names.
 TUNING_PROJECT_PREFIX="${TUNING_PROJECT_PREFIX:-control-tuning}"
-case "$LABEL" in
-    plan2explore) METHOD_SHORT=p2e ;;
-    lcg-predictor-div5000) METHOD_SHORT=lcgp-div5000 ;;
-    laplace-ensemble) METHOD_SHORT=laplace ;;
-    full-ensemble) METHOD_SHORT=ensemble ;;
-    lcg-data-scaled-div1000) METHOD_SHORT=lcgds-div1000 ;;
-    *) METHOD_SHORT="$LABEL" ;;
-esac
+method_short() {  # method_short <label>: the short method name used in W&B run names
+    case "$1" in
+        plan2explore) printf p2e ;;
+        lcg-predictor-div5000) printf lcgp-div5000 ;;
+        laplace-ensemble) printf laplace ;;
+        full-ensemble) printf ensemble ;;
+        lcg-data-scaled-div1000) printf lcgds-div1000 ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
+METHOD_SHORT="$(method_short "$LABEL")"
+
+# Actor x world-model swap (optional): ACTOR_LABEL names another method whose exploration actor starts the task policy
+# on LABEL's milestone; ACTOR_INIT is its checkpoint (default outputs/<ACTOR_LABEL>/<group>/seed_<EXPLORATION_SEED>/
+# checkpoints/state.pt). The run sets actor_critic.training.actor_init_other_run=true, gets its own output folder
+# outputs/tuning/<LABEL>/<name>-actor-<ACTOR_LABEL>/ and the W&B name suffix -actor_<short name>. Needs a configuration
+# with actor_init. Default: LABEL's own actor.
+ACTOR_LABEL="${ACTOR_LABEL:-$LABEL}"
+ACTOR_INIT="${ACTOR_INIT:-}"
+SWAP=0
+[[ "$ACTOR_LABEL" != "$LABEL" ]] && SWAP=1
 
 TUNING_FILE="$REPO_ROOT/config/control_tuning/$TUNING.yaml"
 USES_ACTOR_INIT=0  # the configuration starts the task policy from an exploration actor (see above)
 grep -Eq '^[[:space:]]+actor_init:' "$TUNING_FILE" 2>/dev/null && USES_ACTOR_INIT=1
+if (( SWAP && ! USES_ACTOR_INIT )); then
+    printf 'ACTOR_LABEL=%s needs a configuration with actor_critic.training.actor_init (%s has none)\n' \
+        "$ACTOR_LABEL" "$TUNING" >&2
+    exit 1
+fi
 SOURCE_ROOT="$REPO_ROOT/outputs/$LABEL"                 # the exploration runs (read only)
 OUTPUT_ROOT="$REPO_ROOT/outputs/tuning/$LABEL/$TUNING_NAME"  # this configuration's tuning run folders
+(( SWAP )) && OUTPUT_ROOT+="-actor-$ACTOR_LABEL"
 LOG_ROOT="$REPO_ROOT/logs/control_tuning/$LABEL"
 
 # Computation on the selected GPU; EGL rendering on the same GPU, chosen by UUID before the first task (below).
@@ -165,14 +184,18 @@ run_downstream() {
     printf '\n=== Downstream (%s): %s / %s ===\n' "$TUNING" "$group" "$task"
     printf 'Milestones: %s (steps %s)\nLog: %s\n' "$milestones_dir" "$MILESTONE_STEPS" "$log_file"
     local init=()
-    if (( USES_ACTOR_INIT )); then  # this method's own exploration actor
-        init=("actor_critic.training.actor_init=outputs/$LABEL/$group/seed_$EXPLORATION_SEED/checkpoints/state.pt")
-        printf 'Task policy starts from: %s\n' "${init[0]#*=}"
+    if (( USES_ACTOR_INIT )); then  # this method's own exploration actor, or ACTOR_LABEL's (the swap)
+        local actor="${ACTOR_INIT:-outputs/$ACTOR_LABEL/$group/seed_$EXPLORATION_SEED/checkpoints/state.pt}"
+        init=("actor_critic.training.actor_init=$actor")
+        (( SWAP )) && init+=("actor_critic.training.actor_init_other_run=true")
+        printf 'Task policy starts from: %s%s\n' "$actor" "$( (( SWAP )) && printf ' (%s actor, swap)' "$ACTOR_LABEL")"
     fi
 
-    # One W&B run, shared by the selected milestones: group <domain>-<task>, name <method>-<cell>[-es<N>][-ds<M>].
+    # One W&B run, shared by the selected milestones: group <domain>-<task>, name <method>-<cell>[-actor_<m>][-es<N>]
+    # [-ds<M>].
     local cell="${TUNING_NAME#"${group//-/_}_"}"
     local wandb_name="${METHOD_SHORT}-${cell}"
+    if (( SWAP )); then wandb_name+="-actor_$(method_short "$ACTOR_LABEL")"; fi
     if (( EXPLORATION_SEED != 0 )); then wandb_name+="-es${EXPLORATION_SEED}"; fi
     if (( ADAPTATION_SEED != 0 )); then wandb_name+="-ds${ADAPTATION_SEED}"; fi
     "$PYTHON" -u src/downstream_main.py \
@@ -217,6 +240,11 @@ for entry in "${SELECTED[@]}"; do
             exit 1
         fi
     done
+    swap_actor="${ACTOR_INIT:-outputs/$ACTOR_LABEL/$group/seed_$EXPLORATION_SEED/checkpoints/state.pt}"
+    if (( SWAP )) && [[ ! -f "$swap_actor" ]]; then
+        printf 'Missing swap actor (ACTOR_LABEL=%s): %s\n' "$ACTOR_LABEL" "$swap_actor" >&2
+        exit 1
+    fi
     for steps in "${step_list[@]}"; do
         if [[ ! -f "$source_dir/milestones/$(milestone_name "$steps")/manifest.json" ]]; then
             printf 'Missing milestone: %s/milestones/%s\n' "$source_dir" "$(milestone_name "$steps")" >&2
