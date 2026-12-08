@@ -1,0 +1,11 @@
+# @package _global_
+# lcg_100k with the exploration entropy coefficient 0.1 instead of 0.01 (exploration tuning rule,
+# decided 2026-12-08: an LCG run that fails the rule is retried with 0.03, then 0.1; the smallest passing value is
+# kept). Pilots stop at 24,000 steps (collection.train.num_steps_total=24000 on the command line) and the chosen
+# one is extended to 100,000 with scripts/resume.sh.
+defaults:
+  - lcg_100k
+
+agent:
+  actor_critic:
+    entropy_coef: 0.1

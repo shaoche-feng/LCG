@@ -199,3 +199,15 @@ def test_reference_resume_restores_frozen_divisor_and_refuses_changed_settings(t
     raw = torch.tensor([1., 2.])
     torch.testing.assert_close(restored._lcg_lifecycle.scale_frozen(raw), raw / expected["reward_divisor"], rtol=0, atol=0)
     assert not restored._lcg_lifecycle.needs_reference
+
+
+@pytest.mark.parametrize("base", ["lcg_100k", "lcg_predictor_100k"])
+@pytest.mark.parametrize("suffix,coef", [("ent0p03", 0.03), ("ent0p1", 0.1)])
+def test_entropy_tuning_presets_change_only_the_entropy_coefficient(base, suffix, coef):
+    """Exploration tuning rule (2026-12-08): <base>_ent<c> is <base> with agent.actor_critic.entropy_coef = c."""
+    tuned, reference = compose([f"+experiment={base}_{suffix}"]), compose([f"+experiment={base}"])
+    OmegaConf.resolve(tuned), OmegaConf.resolve(reference)
+    assert reference.agent.actor_critic.entropy_coef == 0.01 and tuned.agent.actor_critic.entropy_coef == coef
+    changed = OmegaConf.to_container(tuned)
+    changed["agent"]["actor_critic"]["entropy_coef"] = 0.01
+    assert changed == OmegaConf.to_container(reference)
