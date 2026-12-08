@@ -2287,6 +2287,11 @@ CONTROL_TUNING_GRID["acrobot_r100_e0p01"] = {**_ACROBOT, "agent.actor_critic.pri
 for _name, _extra in CONTROL_TUNING_GRID.items():
     CONTROL_TUNING[_name] = ("advantage_weighted", 20.0, "imagination")
     CONTROL_TUNING_EXTRA[_name] = _extra
+# Horizon check (CONTROLLER_TUNING.md, Finding 3d): the cartpole swingup r500_e0p05 cell at horizons 20 and 30.
+for _horizon in (20, 30):
+    CONTROL_TUNING[f"cartpole_swingup_r500_e0p05_h{_horizon}"] = ("advantage_weighted", 20.0, "imagination")
+    CONTROL_TUNING_EXTRA[f"cartpole_swingup_r500_e0p05_h{_horizon}"] = {
+        **CONTROL_TUNING_GRID["cartpole_swingup_r500_e0p05"], "world_model_env.horizon": _horizon}
 
 
 def test_control_tuning_configs_change_only_the_named_controller_settings(tmp_path, monkeypatch):
