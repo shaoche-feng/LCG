@@ -1,0 +1,11 @@
+# @package _global_
+# lcg_predictor_100k_ent0p1 with an exploration imagination horizon of 20 decisions instead of 10 (hopper standing
+# test, decided 2026-12-10: at horizon 10 the LCG-predictor hopper run settles in poses from which standing is out of
+# reach within the horizon; if a longer horizon finds standing, i.e. the standing pose in at least 5% of the steps of
+# some 10k-step window by 100k, every method is rerun at that horizon). agent.actor_critic.imagination_horizon follows
+# world_model_env.horizon.
+defaults:
+  - lcg_predictor_100k_ent0p1
+
+world_model_env:
+  horizon: 20

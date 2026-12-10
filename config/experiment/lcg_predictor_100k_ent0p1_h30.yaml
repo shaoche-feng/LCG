@@ -1,0 +1,9 @@
+# @package _global_
+# lcg_predictor_100k_ent0p1 with an exploration imagination horizon of 30 decisions instead of 10 (hopper standing
+# test, decided 2026-12-10; see lcg_predictor_100k_ent0p1_h20.yaml). agent.actor_critic.imagination_horizon follows
+# world_model_env.horizon.
+defaults:
+  - lcg_predictor_100k_ent0p1
+
+world_model_env:
+  horizon: 30

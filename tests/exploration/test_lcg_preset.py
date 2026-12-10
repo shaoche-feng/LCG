@@ -211,3 +211,19 @@ def test_entropy_tuning_presets_change_only_the_entropy_coefficient(base, suffix
     changed = OmegaConf.to_container(tuned)
     changed["agent"]["actor_critic"]["entropy_coef"] = 0.01
     assert changed == OmegaConf.to_container(reference)
+
+
+@pytest.mark.parametrize("horizon", [20, 30])
+def test_horizon_presets_change_only_the_imagination_horizon(horizon):
+    """Hopper standing test (2026-12-10): lcg_predictor_100k_ent0p1_h<H> is lcg_predictor_100k_ent0p1 with the world
+    model's imagination horizon H; the actor's horizon follows it, and nothing else that exploration uses changes."""
+    tuned = compose([f"+experiment=lcg_predictor_100k_ent0p1_h{horizon}"])
+    reference = compose(["+experiment=lcg_predictor_100k_ent0p1"])
+    OmegaConf.resolve(tuned), OmegaConf.resolve(reference)
+    assert reference.world_model_env.horizon == 10 and reference.agent.actor_critic.imagination_horizon == 10
+    assert tuned.world_model_env.horizon == horizon and tuned.agent.actor_critic.imagination_horizon == horizon
+    changed = OmegaConf.to_container(tuned)
+    changed["world_model_env"]["horizon"] = 10
+    changed["agent"]["actor_critic"]["imagination_horizon"] = 10
+    changed["rew_end_model"]["training"]["seq_length"] = reference.rew_end_model.training.seq_length  # unused here
+    assert changed == OmegaConf.to_container(reference)
