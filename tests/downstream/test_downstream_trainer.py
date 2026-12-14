@@ -2292,6 +2292,14 @@ for _horizon in (20, 30):
     CONTROL_TUNING[f"cartpole_swingup_r500_e0p05_h{_horizon}"] = ("advantage_weighted", 20.0, "imagination")
     CONTROL_TUNING_EXTRA[f"cartpole_swingup_r500_e0p05_h{_horizon}"] = {
         **CONTROL_TUNING_GRID["cartpole_swingup_r500_e0p05"], "world_model_env.horizon": _horizon}
+# Horizon check on each method's best cell (CONTROLLER_TUNING.md, Finding 3g): p2e, lcgp and laplace on cartpole,
+# acrobot and hopper at horizons 20 and 30.
+for _cell in ("cartpole_balance_r500_e0p05", "cartpole_balance_r100_e0p1", "cartpole_swingup_r500_e0p1",
+              "cartpole_swingup_r500_e0p01", "acrobot_fixedprior_e0p01", "acrobot_r500_e0p01", "hopper_r500_e0p05",
+              "hopper_r500_e0p1", "hopper_r100_e0p05", "hopper_r500_e0p01"):
+    for _horizon in (20, 30):
+        CONTROL_TUNING[f"{_cell}_h{_horizon}"] = ("advantage_weighted", 20.0, "imagination")
+        CONTROL_TUNING_EXTRA[f"{_cell}_h{_horizon}"] = {**CONTROL_TUNING_GRID[_cell], "world_model_env.horizon": _horizon}
 
 
 def test_control_tuning_configs_change_only_the_named_controller_settings(tmp_path, monkeypatch):

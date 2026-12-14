@@ -1,0 +1,26 @@
+# @package _global_
+# Downstream controller (scripts/control_downstream.sh, TUNING=hopper/hopper_r500_e0p05_h20): the grid cell hopper/hopper_r500_e0p05 with
+# imagined rollouts of 20 decisions instead of 10 (horizon check on each method's best cell, CONTROLLER_TUNING.md
+# Finding 3g). The reward model keeps its 19-step training sequences.
+# Imagination (the milestone's world model and learned reward), horizon 20: advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 500, entropy_coef 0.05.
+# The task policy starts from the adapted method's own exploration actor:
+# control_downstream.sh replaces actor_init below with outputs/<LABEL>/hopper/seed_<N>/checkpoints/state.pt
+# (the line marks the cell as actor-initialized); the critic stays fresh. The exploration actor was trained at horizon 10.
+control_tuning:
+  name: hopper_r500_e0p05_h20
+  description: imagination, horizon 20; advantage_weighted (cap 5), reward_divisor 20, prior_refresh_interval 500, entropy_coef 0.05; actor initialized from the method's own exploration actor
+
+world_model_env:
+  horizon: 20  # agent.actor_critic.imagination_horizon follows it
+
+agent:
+  actor_critic:
+    actor_objective: advantage_weighted
+    advantage_weight_cap: 5.0
+    prior_refresh_interval: 500
+    entropy_coef: 0.05
+
+actor_critic:
+  training:
+    reward_divisor: 20.0
+    actor_init: outputs/plan2explore/hopper/seed_0/checkpoints/state.pt  # replaced per method by control_downstream.sh
