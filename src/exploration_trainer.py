@@ -57,7 +57,7 @@ from utils import (
     set_seed,
     source_identity,
     StateDictMixin,
-    try_until_no_except,
+    init_wandb_with_retries,
     wandb_log,
 )
 
@@ -124,7 +124,7 @@ class ExplorationTrainer(StateDictMixin):
             gpu = physical_gpu_index(self._device)
             if gpu is not None:  # system charts of this run's GPU only (W&B numbers GPUs like nvidia-smi)
                 wandb_kwargs.setdefault("settings", wandb.Settings(x_stats_gpu_device_ids=[gpu]))
-            try_until_no_except(
+            init_wandb_with_retries(
                 partial(wandb.init, config=OmegaConf.to_container(cfg, resolve=True), reinit=True,
                         resume="allow" if wandb_kwargs.get("id") else True, **wandb_kwargs)
             )

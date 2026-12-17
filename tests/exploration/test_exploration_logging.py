@@ -1390,3 +1390,26 @@ def test_intrinsic_reward_package_layout_targets_and_scorers(tmp_path, monkeypat
     lines = out.stdout.splitlines()
     assert Path(lines[0]).resolve() == (copied / "intrinsic_reward/lcg/__init__.py").resolve()
     assert lines[1:] == ["intrinsic_reward.lcg.lifecycle", "True"]
+
+
+def test_wandb_init_retries_with_teardown_then_gives_up(monkeypatch, capsys):
+    """A failed wandb.init is printed, W&B's service is torn down (so the run id is free again) and
+    retried after a doubling wait; it never loops forever: the last failure is raised."""
+    calls, teardowns, waits = [], [], []
+    monkeypatch.setattr(utils.wandb, "teardown", lambda: teardowns.append(1))
+    monkeypatch.setattr(utils.time, "sleep", waits.append)
+
+    def flaky():
+        calls.append(1)
+        if len(calls) < 3:
+            raise RuntimeError("run ID abc is in use")
+    utils.init_wandb_with_retries(flaky, attempts=5, first_wait=10, max_wait=15)
+    assert (len(calls), len(teardowns), waits) == (3, 2, [10, 15])
+    assert "attempt 1/5" in capsys.readouterr().err
+
+    def broken():
+        raise RuntimeError("down")
+    waits.clear()
+    with pytest.raises(RuntimeError, match="down"):
+        utils.init_wandb_with_retries(broken, attempts=3, first_wait=1, max_wait=100)
+    assert waits == [1, 2]

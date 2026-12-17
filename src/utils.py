@@ -257,16 +257,31 @@ def skip_if_run_is_over(func: Callable) -> Callable:
     return inner
 
 
-def try_until_no_except(func: Callable) -> None:
-    while True:
+def init_wandb_with_retries(init: Callable, attempts: int = 8, first_wait: float = 30.0, max_wait: float = 600.0) -> None:
+    """Call `init` (a wandb.init partial) until it succeeds, at most `attempts` times, then re-raise.
+
+    Each failure is printed, W&B's background service is shut down (wandb.teardown) so the next
+    attempt starts a fresh one -- a service kept from a failed attempt refuses the same run id
+    ("run ID ... is in use") forever -- and the wait doubles from `first_wait` up to `max_wait`.
+    The defaults give up after about 35 minutes of waiting."""
+    wait = first_wait
+    for attempt in range(1, attempts + 1):
         try:
-            func()
-        except KeyboardInterrupt:
-            break
-        except Exception:
-            continue
-        else:
-            break
+            init()
+            return
+        except Exception as error:
+            print(f"wandb.init failed (attempt {attempt}/{attempts}): {type(error).__name__}: {error}",
+                  file=sys.stderr, flush=True)
+            try:
+                wandb.teardown()
+            except Exception as teardown_error:
+                print(f"wandb.teardown failed: {type(teardown_error).__name__}: {teardown_error}",
+                      file=sys.stderr, flush=True)
+            if attempt == attempts:
+                raise
+            print(f"retrying wandb.init in {wait:.0f} s", file=sys.stderr, flush=True)
+            time.sleep(wait)
+            wait = min(2 * wait, max_wait)
 
 
 def wandb_log(logs: Logs, epoch: int):
