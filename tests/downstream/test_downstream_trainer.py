@@ -2301,9 +2301,9 @@ for _cell in ("cartpole_balance_r500_e0p05", "cartpole_balance_r100_e0p1", "cart
     for _horizon in (20, 30):
         CONTROL_TUNING[f"{_cell}_h{_horizon}"] = ("advantage_weighted", 20.0, "imagination")
         CONTROL_TUNING_EXTRA[f"{_cell}_h{_horizon}"] = {**CONTROL_TUNING_GRID[_cell], "world_model_env.horizon": _horizon}
-# Final cartpole horizon 30 on the whole grid: the cartpole cells without a horizon-check copy above.
+# Final cartpole and acrobot horizon 30 on the whole grid: the cells without a horizon-check copy above.
 for _cell in ("cartpole_balance_r100_e0p01", "cartpole_balance_r100_e0p05", "cartpole_balance_r500_e0p1",
-              "cartpole_swingup_r100_e0p01", "cartpole_swingup_r100_e0p1"):
+              "cartpole_swingup_r100_e0p01", "cartpole_swingup_r100_e0p1", "acrobot_r100_e0p01"):
     CONTROL_TUNING[f"{_cell}_h30"] = ("advantage_weighted", 20.0, "imagination")
     CONTROL_TUNING_EXTRA[f"{_cell}_h30"] = {**CONTROL_TUNING_GRID[_cell], "world_model_env.horizon": 30}
 
