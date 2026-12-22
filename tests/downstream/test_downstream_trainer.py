@@ -2306,6 +2306,13 @@ for _cell in ("cartpole_balance_r100_e0p01", "cartpole_balance_r100_e0p05", "car
               "cartpole_swingup_r100_e0p01", "cartpole_swingup_r100_e0p1", "acrobot_r100_e0p01"):
     CONTROL_TUNING[f"{_cell}_h30"] = ("advantage_weighted", 20.0, "imagination")
     CONTROL_TUNING_EXTRA[f"{_cell}_h30"] = {**CONTROL_TUNING_GRID[_cell], "world_model_env.horizon": 30}
+# Acrobot on the standard grid's other entropies at horizon 30 (no acrobot-specific setting): can it still learn?
+for _refresh in (100, 500):
+    for _ename, _entropy in (("0p05", 0.05), ("0p1", 0.1)):
+        CONTROL_TUNING[f"acrobot_r{_refresh}_e{_ename}_h30"] = ("advantage_weighted", 20.0, "imagination")
+        CONTROL_TUNING_EXTRA[f"acrobot_r{_refresh}_e{_ename}_h30"] = {
+            **CONTROL_TUNING_GRID[f"acrobot_r{_refresh}_e0p01"], "agent.actor_critic.entropy_coef": _entropy,
+            "world_model_env.horizon": 30}
 
 
 def test_control_tuning_configs_change_only_the_named_controller_settings(tmp_path, monkeypatch):
