@@ -1,0 +1,21 @@
+# @package _global_
+# Predictor Laplace ensemble (label laplace-predictor): lcg_predictor_100k's features, MAP predictor and diagonal
+# GGN precision h_D, but the reward is the disagreement of K = 5 predictors sampled from N(psi_hat, T * diag(h_D)^-1)
+# (T = 1), drawn once per refresh and frozen through PMPO: Plan2Explore's disagreement (sample variance across
+# members, mean over features) with Laplace-sampled members instead of trained heads. Reward = raw / 1, as Laplace
+# ensemble and Plan2Explore (the reward shrinks as the posterior narrows; no data scaling). Imagination uses the
+# one denoiser (as Plan2Explore and LCG-predictor). Method label in milestones: lcg-predictor (scorer_backend
+# sampled_disagreement is recorded in every run's settings and milestone files).
+#
+#   python src/exploration_main.py +experiment=laplace_predictor_100k env.train.domain_name=<domain> \
+#       "env.train.task_names=[<tasks>]" common.seed=<seed> common.devices=<gpu> [hydra.run.dir=<run folder>]
+defaults:
+  - lcg_predictor_100k
+
+intrinsic_reward:
+  scorer_backend: sampled_disagreement
+  num_members: 5
+  posterior_temperature: 1.0
+  reward_scaling: fixed
+  fixed_divisor: 1.0
+  data_reference_steps: null

@@ -59,9 +59,14 @@ autograd_sample_chunk: 4  # memory only
 # exact_trace (selected): sum_j ||J[:, j]||^2 / h_D[j] / tau^2 in closed form, no probes and no bank (faster than the
 # 5-probe bank for this MLP in the 2026-11-25 smoke: 5.5 vs 11 ms per 320 candidates). jvp_bank: sum_m ||J v_m||^2 /
 # (M tau^2), v_m = h_D^{-1/2} eta_m, an unbiased estimate of the same value (kept, configurable, saved and restorable).
+# sampled_disagreement (the predictor Laplace ensemble, preset laplace_predictor_100k): K members
+# psi_k = psi_hat + sqrt(T) * h_D^{-1/2} * eta_k drawn once per refresh (frozen through PMPO); score = Plan2Explore's
+# disagreement of their predicted z_{t+1} (sample variance, K - 1 convention, mean over features; no tau^2).
 scorer_backend: exact_trace
 num_probes: 5  # M (jvp_bank only)
-bank_seed: 0  # jvp_bank only; combined with the run seed and the round: SeedSequence([seed, 33, bank_seed, round])
+num_members: 5  # K (sampled_disagreement only)
+posterior_temperature: 1.0  # T (sampled_disagreement only): member covariance T * diag(h_D)^-1
+bank_seed: 0  # jvp_bank and sampled_disagreement; combined with the run seed and the round: SeedSequence([seed, 33, bank_seed, round])
 score_dtype: float32  # float32 or float64
 allow_tf32: false  # TF32 float32 matmuls in fitting, curvature and scoring (the trainer enables TF32 globally)
 candidate_chunk_size: 1024  # candidates per scoring call (memory only)

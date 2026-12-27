@@ -16,7 +16,10 @@ Refresh is transactional. After every denoiser phase, with the denoiser frozen:
    over every valid replay transition (s = 1); optionally over a uniform without-replacement subset of B_H
    transitions (s = N / B_H for full-replay scaling). Recomputed from scratch every refresh.
 4. The round's scoring bank v_m = h_D^{-1/2} * eta_m (jvp_bank backend only; the default exact_trace
-   backend uses no bank).
+   backend uses no bank), or, with the sampled_disagreement backend (the predictor Laplace ensemble), the
+   round's K member perturbations delta_k = sqrt(T) * h_D^{-1/2} * eta_k: members psi_k = psi_hat + delta_k
+   drawn once per refresh, frozen through PMPO, and scored by Plan2Explore's disagreement (sample variance
+   across members, K - 1 convention, mean over features) of their predicted next features.
 The new round is built in local state and installed only once every step succeeded; a failure leaves the
 previous round untouched. Extractor, standardization, predictor, h_D and bank stay frozen through PMPO and
 intrinsic evaluation.
@@ -28,13 +31,13 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import torch
-from torch import Tensor
+from torch import func, Tensor
 
 from data import Dataset
 from data.milestone import state_sha256
 import intrinsic_reward.plan2explore as p2e
 from intrinsic_reward.plan2explore import (ACTIVATIONS, FeatureExtractor, is_int, is_positive_float, PredictorHead,
-                                           replay_identity, settings_sha256, synchronized_time)
+                                           predictor_disagreement, replay_identity, settings_sha256, synchronized_time)
 from models.diffusion.denoiser import Denoiser
 from utils import Progress
 from .curvature import exact_trace, ggn_diagonal_autograd, ggn_diagonal_closed_form, mlp_structure
@@ -44,7 +47,9 @@ from .training import fit_map, full_objective, OPTIMIZERS
 INIT_POLICIES = ("reinitialize", "warm_start")
 CURVATURE_BACKENDS = ("closed_form", "autograd")
 CURVATURE_SCALINGS = ("full_replay", "none")
-SCORER_BACKENDS = ("jvp_bank", "exact_trace")
+SCORER_BACKENDS = ("jvp_bank", "exact_trace", "sampled_disagreement")
+SAMPLED = "sampled_disagreement"
+SAMPLED_FIELDS = ("num_members", "posterior_temperature")  # recorded in settings only with the sampled backend
 SCORE_DTYPES = {"float32": torch.float32, "float64": torch.float64}
 REWARD_SCALINGS = ("data_scaled", "fixed", "none")
 SCHEMA_VERSION = 1
@@ -90,8 +95,12 @@ class LCGPredictorConfig:
     autograd_output_chunk: int = 128  # autograd: output basis vectors per vmap (memory only)
     autograd_sample_chunk: int = 4
     # Candidate scoring.
-    scorer_backend: str = "exact_trace"  # exact_trace (closed form, no bank) or jvp_bank (num_probes forward JVPs)
+    scorer_backend: str = "exact_trace"  # exact_trace (closed form, no bank), jvp_bank (num_probes forward JVPs) or
+    # sampled_disagreement (predictor Laplace ensemble: num_members sampled predictors, Plan2Explore's disagreement)
     num_probes: int = 5  # M (jvp_bank only)
+    # sampled_disagreement only (predictor Laplace ensemble): K members psi_hat + sqrt(T) * h_D^{-1/2} * eta_k.
+    num_members: int = 5
+    posterior_temperature: float = 1.0
     bank_seed: int = 0
     score_dtype: str = "float32"  # float32 or float64 (parameters, bank and inputs of the scoring computation)
     allow_tf32: bool = False  # TF32 float32 matmuls in fitting, curvature and scoring
@@ -121,7 +130,10 @@ class LCGPredictorConfig:
         for name in ("probe_seed", "bank_seed"):
             if not is_int(getattr(self, name), minimum=0):
                 raise ValueError(f"intrinsic_reward.{name} must be a non-negative integer, got {getattr(self, name)!r}")
-        for name in ("feature_sigma", "feature_std_floor", "lr", "adam_eps", "tau_squared", "prior_precision"):
+        if not is_int(self.num_members, minimum=2):
+            raise ValueError(f"intrinsic_reward.num_members must be an integer >= 2, got {self.num_members!r}")
+        for name in ("feature_sigma", "feature_std_floor", "lr", "adam_eps", "tau_squared", "prior_precision",
+                     "posterior_temperature"):
             if not is_positive_float(getattr(self, name)):
                 raise ValueError(f"intrinsic_reward.{name} must be a finite positive number, got {getattr(self, name)!r}")
         if len(self.adam_betas) != 2 or not all(isinstance(b, (int, float)) and not isinstance(b, bool) and 0 <= b < 1
@@ -157,6 +169,9 @@ class LCGPredictorConfig:
     def reward_scaling_settings(self) -> Dict:
         """What turns raw predictor-LCG scores into policy reward; a resume must not change it."""
         settings = dict(method=self.method, mode=self.reward_scaling)
+        if self.scorer_backend == SAMPLED:
+            settings.update(score="sampled member disagreement: sample variance (K - 1), mean over features",
+                            num_members=int(self.num_members), posterior_temperature=float(self.posterior_temperature))
         if self.reward_scaling in ("fixed", "data_scaled"):
             settings["fixed_divisor"] = float(self.fixed_divisor)
         if self.reward_scaling == "data_scaled":
@@ -221,7 +236,7 @@ class LCGPredictor:
         self.fit_updates_total = 0
         self.cache: Optional[p2e.FeatureCache] = None  # not checkpointed; rebuilt deterministically
         self._episode_digests: Dict[Tuple[str, str], str] = {}
-        self._score_params = self._tangents = self._inv_h = None  # scoring views (score dtype)
+        self._score_params = self._tangents = self._inv_h = self._members = None  # scoring views (score dtype)
         # Monitoring only.
         self.last_raw: Optional[Tensor] = None
         self.last_scaled: Optional[Tensor] = None
@@ -233,6 +248,9 @@ class LCGPredictor:
         """Everything that changes features, fitting, precision, bank or reward; a resume must not change it."""
         cfg = asdict(self.cfg)
         cfg.pop("enabled")
+        if self.cfg.scorer_backend != SAMPLED:  # unchanged for runs, checkpoints and milestones of the other backends
+            for name in SAMPLED_FIELDS:
+                cfg.pop(name)
         return dict(config=cfg, extractor=self.extractor.settings(), action_dim=self.action_dim,
                     action_low=self.action_low.tolist(), action_high=self.action_high.tolist(),
                     parameter_layout=self.layout.describe(), num_parameters=self.num_parameters)
@@ -253,6 +271,24 @@ class LCGPredictor:
 
     def bank_seed(self, round_id: int) -> int:
         return int(np.random.SeedSequence([self.seed, 33, self.cfg.bank_seed, int(round_id)]).generate_state(1)[0])
+
+    def bank_shape(self) -> Optional[Tuple[int, int]]:
+        """The round's bank: jvp_bank probes (M, P), sampled members' perturbations (K, P), none for exact_trace."""
+        if self.cfg.scorer_backend == "jvp_bank":
+            return (self.cfg.num_probes, self.num_parameters)
+        if self.cfg.scorer_backend == SAMPLED:
+            return (self.cfg.num_members, self.num_parameters)
+        return None
+
+    def make_bank(self, h_D: Tensor, round_id: int) -> Optional[Tensor]:
+        """jvp_bank: v_m = h_D^{-1/2} * eta_m. sampled_disagreement: delta_k = sqrt(T) * h_D^{-1/2} * eta_k, the
+        members' offsets from the fitted weights (a draw from N(0, T * diag(h_D)^-1)). Same private generator."""
+        cfg = self.cfg
+        if cfg.scorer_backend == "jvp_bank":
+            return probe_bank(h_D, cfg.num_probes, self.bank_seed(round_id))
+        if cfg.scorer_backend == SAMPLED:
+            return math.sqrt(cfg.posterior_temperature) * probe_bank(h_D, cfg.num_members, self.bank_seed(round_id))
+        return None
 
     def state_dict(self) -> Dict[str, Any]:
         cpu = lambda t: None if t is None else t.detach().cpu()
@@ -289,7 +325,7 @@ class LCGPredictor:
         if self.predictor is not None:
             if self.h_D is None or tuple(self.h_D.shape) != (self.num_parameters,):
                 raise ValueError("Saved LCG-predictor precision does not match the predictor's parameters")
-            expected_bank = (self.cfg.num_probes, self.num_parameters) if self.cfg.scorer_backend == "jvp_bank" else None
+            expected_bank = self.bank_shape()
             if (None if self.bank is None else tuple(self.bank.shape)) != expected_bank:
                 raise ValueError(f"Saved LCG-predictor bank has shape {None if self.bank is None else tuple(self.bank.shape)}, "
                                  f"the {self.cfg.scorer_backend} backend needs {expected_bank}")
@@ -351,7 +387,7 @@ class LCGPredictor:
             t2 = synchronized_time(self.device)
             h_D, curvature_info = self.fit_precision(predictor, round_id, n, features)
             t3 = synchronized_time(self.device)
-            bank = None if cfg.scorer_backend == "exact_trace" else probe_bank(h_D, cfg.num_probes, self.bank_seed(round_id))
+            bank = self.make_bank(h_D, round_id)
             if bank is not None and not torch.isfinite(bank).all():
                 raise FloatingPointError("Non-finite LCG-predictor scoring bank")
         t4 = synchronized_time(self.device)
@@ -376,6 +412,11 @@ class LCGPredictor:
         logs = {f"{p}/{k}": v for k, v in self.cache.counts.items()}
         logs.update({f"{p}/fit_{k}": v for k, v in fit_info.items() if isinstance(v, (int, float))})
         logs.update({f"{p}/curvature_{k}": v for k, v in curvature_info.items() if isinstance(v, (int, float))})
+        if cfg.scorer_backend == SAMPLED:  # member offsets relative to the fitted weights (monitoring)
+            weights = self.layout.flatten({k: v.detach() for k, v in predictor.named_parameters()})
+            relative = bank.norm(dim=1) / weights.norm().clamp_min(1e-12)
+            logs.update({f"{p}/member_relative_perturbation_mean": float(relative.mean()),
+                         f"{p}/member_relative_perturbation_max": float(relative.max())})
         logs.update({f"{p}/cache_reused": int(reused), f"{p}/refreshes": self.refreshes,
                      f"{p}/num_parameters": self.num_parameters, f"{p}/reward_divisor": self.reward_divisor,
                      "timing/lcgp_feature_preparation_seconds": t1 - t0, "timing/lcgp_fit_seconds": t2 - t1,
@@ -476,12 +517,16 @@ class LCGPredictor:
         return None
 
     def _prepare_scoring(self) -> None:
-        """Score-dtype views of the frozen parameters and bank (or 1/h_D for the exact backend)."""
-        self._score_params = self._tangents = self._inv_h = None
+        """Score-dtype views of the frozen parameters and bank (or 1/h_D for the exact backend, or the members'
+        parameters for the sampled backend)."""
+        self._score_params = self._tangents = self._inv_h = self._members = None
         if self.predictor is None:
             return
         self._score_params = {k: v.detach().to(self.dtype) for k, v in self.predictor.named_parameters()}
-        if self.bank is not None:
+        if self.cfg.scorer_backend == SAMPLED:
+            self._members = [{k: self._score_params[k] + d for k, d in self.layout.split(row.to(self.dtype)).items()}
+                             for row in self.bank]
+        elif self.bank is not None:
             self._tangents = [self.layout.split(row.to(self.dtype)) for row in self.bank]
         else:
             self._inv_h = self.layout.split(self.h_D.to(self.dtype).reciprocal())
@@ -503,6 +548,10 @@ class LCGPredictor:
         with matmul_tf32(cfg.allow_tf32):
             for i in range(0, z.shape[0], cfg.candidate_chunk_size):
                 zc, ac = z[i:i + cfg.candidate_chunk_size], a[i:i + cfg.candidate_chunk_size]
+                if self._members is not None:  # member disagreement: no tau^2 (a predictive variance itself)
+                    preds = torch.stack([func.functional_call(self.predictor, m, (zc, ac)) for m in self._members])
+                    out.append(predictor_disagreement(preds))
+                    continue
                 if self._tangents is not None:
                     s = jvp_squared_norms(self.predictor, self._score_params, zc, ac, self._tangents) / len(self._tangents)
                 else:
@@ -565,12 +614,7 @@ class LCGPredictor:
                 common, h_D=s["h_D"], parameter_order=order, curvature=self.curvature_info,
                 tau_squared=float(self.cfg.tau_squared), prior_precision=float(self.cfg.prior_precision),
                 representation="diagonal precision, flat in parameter_order: lambda + scale * diag(sum J^T J) / tau^2"),
-            "lcg_predictor_bank.pt": dict(
-                common, backend=self.cfg.scorer_backend, tangents=s["bank"], num_probes=self.cfg.num_probes,
-                bank_seed=self.bank_seed(self.round_id) if s["bank"] is not None else None, seed_spec=SEED_SPEC,
-                generator="torch.Generator() on CPU, torch.randn(num_probes, num_parameters, float32)",
-                representation=("v_m = h_D^{-1/2} * eta_m; rows in probe order, columns in parameter_order"
-                                if s["bank"] is not None else "exact_trace backend: no scoring bank is used")),
+            "lcg_predictor_bank.pt": self._bank_file(common, s["bank"]),
             "lcg_predictor_normalization.pt": dict(
                 common, mean=s["mean"], std=s["std"], raw_std=s["raw_std"],
                 feature_std_floor=float(self.cfg.feature_std_floor), extractor=self.extractor.settings(),
@@ -586,6 +630,20 @@ class LCGPredictor:
                 fit_updates_total=self.fit_updates_total, scorer_backend=self.cfg.scorer_backend,
                 score_dtype=self.cfg.score_dtype, allow_tf32=self.cfg.allow_tf32, seed_spec=SEED_SPEC),
         }
+
+    def _bank_file(self, common: Dict[str, Any], bank: Optional[Tensor]) -> Dict[str, Any]:
+        seed = self.bank_seed(self.round_id) if bank is not None else None
+        if self.cfg.scorer_backend == SAMPLED:
+            return dict(common, backend=SAMPLED, tangents=bank, num_members=self.cfg.num_members,
+                        posterior_temperature=float(self.cfg.posterior_temperature), bank_seed=seed, seed_spec=SEED_SPEC,
+                        generator="torch.Generator() on CPU, torch.randn(num_members, num_parameters, float32)",
+                        representation="member offsets delta_k = sqrt(T) * h_D^{-1/2} * eta_k (member k's parameters: "
+                                       "the fitted predictor's + delta_k); rows in member order, columns in parameter_order")
+        return dict(common, backend=self.cfg.scorer_backend, tangents=bank, num_probes=self.cfg.num_probes,
+                    bank_seed=seed, seed_spec=SEED_SPEC,
+                    generator="torch.Generator() on CPU, torch.randn(num_probes, num_parameters, float32)",
+                    representation=("v_m = h_D^{-1/2} * eta_m; rows in probe order, columns in parameter_order"
+                                    if bank is not None else "exact_trace backend: no scoring bank is used"))
 
     def load_milestone_files(self, path: Path) -> None:
         """Restore a milestone's round from its files (the denoiser weights already loaded): the saved

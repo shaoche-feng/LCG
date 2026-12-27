@@ -136,6 +136,8 @@ def test_resolved_dimensions_on_the_real_architecture():
     (dict(curvature_num_transitions=0), "curvature_num_transitions must be null"),
     (dict(curvature_block_size=0), "curvature_block_size must be a positive integer"),
     (dict(num_probes=0), "num_probes must be a positive integer"),
+    (dict(num_members=1), "num_members must be an integer >= 2"),
+    (dict(posterior_temperature=0.0), "posterior_temperature must be a finite positive"),
     (dict(curvature_backend="kfac"), "curvature_backend must be one of"),
     (dict(curvature_scaling="half"), "curvature_scaling must be one of"),
     (dict(scorer_backend="mc"), "scorer_backend must be one of"),
@@ -303,7 +305,7 @@ def snapshot(lp, f, a):
                 raw=lp.score_features(f, a), scaled=lp.scale(lp.score_features(f, a)))
 
 
-@pytest.mark.parametrize("backend,stage", [(b, s) for b in ("exact_trace", "jvp_bank")
+@pytest.mark.parametrize("backend,stage", [(b, s) for b in ("exact_trace", "jvp_bank", "sampled_disagreement")
                                            for s in ("encoding", "fit", "curvature", "bank") if (b, s) != ("exact_trace", "bank")])
 def test_a_failed_refresh_leaves_the_previous_round_intact(tmp_path, monkeypatch, backend, stage):
     """A refresh on a NEW replay (so new features and normalization would be built) that fails at one stage:
@@ -440,7 +442,7 @@ def test_exact_backend_matches_the_explicit_jacobian_and_the_bank_on_average(tmp
     torch.testing.assert_close(many.exact_scores(f, a), raw, rtol=1e-5, atol=0)
 
 
-@pytest.mark.parametrize("backend", ["exact_trace", "jvp_bank"])
+@pytest.mark.parametrize("backend", ["exact_trace", "jvp_bank", "sampled_disagreement"])
 def test_float64_scoring_agrees_with_float32(tmp_path, backend):
     lp32, dataset = refreshed(tmp_path, scorer_backend=backend)
     lp64 = make_lcgp(score_dtype="float64", scorer_backend=backend)
@@ -448,6 +450,149 @@ def test_float64_scoring_agrees_with_float32(tmp_path, backend):
     assert torch.equal(lp32.h_D, lp64.h_D) and same(lp32.bank, lp64.bank)
     f, a = candidates(lp32)
     torch.testing.assert_close(lp64.score_features(f, a), lp32.score_features(f, a), rtol=1e-4, atol=1e-7)
+
+
+# ---------------------------------------------------------------- predictor Laplace ensemble (sampled_disagreement)
+
+SAMPLED = dict(scorer_backend="sampled_disagreement", num_members=4)
+
+
+def test_sampled_preset_changes_only_the_scorer_and_reward_scaling():
+    preset = compose(["+experiment=laplace_predictor_100k"])
+    OmegaConf.resolve(preset)
+    ir = preset.intrinsic_reward
+    assert (ir.method, ir.scorer_backend, ir.num_members, ir.posterior_temperature) == (
+        "lcg_predictor", "sampled_disagreement", 5, 1.0)
+    assert (ir.reward_scaling, ir.fixed_divisor, ir.data_reference_steps) == ("fixed", 1.0, None)
+    base_preset = compose(["+experiment=lcg_predictor_100k"])
+    OmegaConf.resolve(base_preset)
+    changed = OmegaConf.to_container(preset)
+    for key, value in dict(scorer_backend="exact_trace", reward_scaling="data_scaled", fixed_divisor=5000.0,
+                           data_reference_steps=5500).items():
+        changed["intrinsic_reward"][key] = value
+    assert changed == OmegaConf.to_container(base_preset)
+    cfg = LCGPredictorConfig(**{k: v for k, v in OmegaConf.to_container(ir).items() if k != "_target_"})
+    assert cfg.reward_scaling_settings() == dict(
+        method="lcg_predictor", mode="fixed", fixed_divisor=1.0, num_members=5, posterior_temperature=1.0,
+        score="sampled member disagreement: sample variance (K - 1), mean over features")
+
+
+@pytest.mark.parametrize("backend", ["exact_trace", "jvp_bank"])
+def test_other_backends_record_unchanged_settings(backend):
+    """The sampled-only fields stay out of the other backends' settings, so earlier runs, checkpoints and
+    milestones restore and resume unchanged."""
+    settings = make_lcgp(scorer_backend=backend).settings()["config"]
+    assert "num_members" not in settings and "posterior_temperature" not in settings
+    assert "score" not in LCGPredictorConfig(scorer_backend=backend).reward_scaling_settings()
+    sampled = make_lcgp(**SAMPLED).settings()["config"]
+    assert (sampled["num_members"], sampled["posterior_temperature"]) == (4, 1.0)
+
+
+@pytest.mark.parametrize("temperature", [1.0, 0.25])
+def test_sampled_members_are_the_rounds_laplace_draws(tmp_path, temperature):
+    lp, dataset = refreshed(tmp_path, posterior_temperature=temperature, **SAMPLED)
+    assert lp.bank.shape == (4, lp.num_parameters)
+    eta = torch.randn(4, lp.num_parameters, generator=torch.Generator().manual_seed(lp.bank_seed(1)))
+    torch.testing.assert_close(lp.bank, temperature ** 0.5 * eta * lp.h_D.rsqrt(), rtol=1e-6, atol=0)
+    fitted = {k: v.detach() for k, v in lp.predictor.named_parameters()}
+    for k, member in enumerate(lp._members):
+        offsets = lp.layout.split(lp.bank[k])
+        for name in fitted:
+            torch.testing.assert_close(member[name], fitted[name] + offsets[name], rtol=0, atol=0)
+    other = make_lcgp(seed=4, posterior_temperature=temperature, **SAMPLED)
+    other.refresh(other.extractor.denoiser, dataset, {}, epoch=1)
+    assert not torch.equal(other.bank, lp.bank)
+    # Many members: per-parameter offsets have mean 0 and variance T / h_D.
+    many = make_lcgp(posterior_temperature=temperature, scorer_backend="sampled_disagreement", num_members=3000)
+    many.refresh(many.extractor.denoiser, dataset, {}, epoch=1)
+    standardized = many.bank * (many.h_D / temperature).sqrt()
+    assert float(standardized.mean(0).abs().max()) < 0.1
+    assert float((standardized.var(0) - 1).abs().max()) < 0.15
+    fresh = make_lcgp(**SAMPLED)
+    logs = fresh.refresh(fresh.extractor.denoiser, dataset, {}, epoch=1)[0]
+    assert logs["lcg_predictor/member_relative_perturbation_mean"] > 0
+
+
+def test_sampled_score_is_plan2explore_disagreement_of_the_members(tmp_path):
+    from intrinsic_reward.plan2explore import predictor_disagreement
+    lp, _ = refreshed(tmp_path, tau_squared=0.5, **SAMPLED)
+    f, a = candidates(lp)
+    raw = lp.score_features(f, a)
+    assert raw.shape == (11,) and torch.isfinite(raw).all() and (raw >= 0).all() and raw.dtype == torch.float32
+    assert torch.equal(raw, lp.score_features(f, a))
+    z, ac = lp.inputs(f, a)
+    preds = torch.stack([func.functional_call(lp.predictor, m, (z, ac)) for m in lp._members])
+    centered = preds - preds.mean(0)
+    manual = centered.square().sum(0).div(3).mean(-1)  # K - 1 = 3, mean over features, no tau^2
+    torch.testing.assert_close(raw, manual.float(), rtol=1e-6, atol=0)
+    torch.testing.assert_close(raw, predictor_disagreement(preds).float(), rtol=0, atol=0)
+    torch.testing.assert_close(lp.score_features(f[3:4], a[3:4]), raw[3:4], rtol=1e-5, atol=1e-9)
+    # The exact (linearized) trace stays available on the same round for cross-checks.
+    torch.testing.assert_close(lp.exact_scores(f, a), make_scores_exact(lp, f, a), rtol=1e-6, atol=0)
+
+
+def make_scores_exact(lp, f, a):
+    z, ac = lp.inputs(f, a)
+    inv_h = lp.layout.split(lp.h_D.reciprocal())
+    return exact_trace(lp.predictor, lp.cfg.activation, torch.cat((z, ac), -1), inv_h) / lp.cfg.tau_squared
+
+
+def test_sampled_small_temperature_limit_is_the_linearized_trace(tmp_path):
+    """T -> 0: member predictions are linear in the offsets, so E[score] / T = tr(J h_D^-1 J^T) / D (the lcgp
+    exact trace times tau^2, divided by the feature count)."""
+    lp, _ = refreshed(tmp_path, scorer_backend="sampled_disagreement", num_members=4000, posterior_temperature=1e-8,
+                      score_dtype="float64", tau_squared=0.5)
+    f, a = candidates(lp, n=6)
+    ratio = lp.score_features(f, a).double() / 1e-8
+    linear = lp.exact_scores(f, a).double() * 0.5 / lp.feature_dim
+    assert float(((ratio - linear) / linear).abs().max()) < 0.1
+
+
+def test_sampled_round_restores_from_state_and_milestone_files(tmp_path):
+    lp, _ = refreshed(tmp_path, **SAMPLED)
+    f, a = candidates(lp)
+    raw = lp.score_features(f, a)
+    restored = make_lcgp(**SAMPLED)
+    restored.load_state_dict(lp.state_dict())
+    assert torch.equal(restored.score_features(f, a), raw)
+    folder = tmp_path / "milestone"
+    folder.mkdir()
+    files = lp.milestone_files()
+    for name, obj in files.items():
+        torch.save(obj, folder / name)
+    bank_file = files["lcg_predictor_bank.pt"]
+    assert bank_file["backend"] == "sampled_disagreement" and bank_file["num_members"] == 4
+    assert bank_file["bank_seed"] == lp.bank_seed(1) and torch.equal(bank_file["tangents"], lp.bank.cpu())
+    assert "member offsets" in bank_file["representation"]
+    from_files = make_lcgp(**SAMPLED)
+    from_files.load_milestone_files(folder)
+    assert torch.equal(from_files.score_features(f, a), raw) and torch.equal(from_files.scale(raw), lp.scale(raw))
+    with pytest.raises(ValueError, match="LCG-predictor settings"):  # another member count is another scorer
+        make_lcgp(scorer_backend="sampled_disagreement", num_members=5).load_milestone_files(folder)
+    with pytest.raises(ValueError, match="LCG-predictor settings"):
+        make_lcgp(scorer_backend="exact_trace").load_milestone_files(folder)
+
+
+def test_sampled_backend_in_the_trainer_and_analysis_restore(tmp_path, monkeypatch):
+    trainer, logs = run_lcgp(tmp_path, monkeypatch, OFF + [
+        "milestones.at_steps=[24]", "intrinsic_reward.scorer_backend=sampled_disagreement",
+        "intrinsic_reward.num_members=3", "intrinsic_reward.reward_scaling=fixed", "intrinsic_reward.fixed_divisor=1.0",
+        "intrinsic_reward.data_reference_steps=null"])
+    lp = trainer.lcg_predictor
+    assert lp.refreshes == 2 and lp.bank.shape == (3, lp.num_parameters) and lp.reward_divisor == 1.0
+    rewards = [row["actor_critic/train/intrinsic/raw_reward_mean"] for row in logs
+               if "actor_critic/train/intrinsic/raw_reward_mean" in row]
+    assert rewards and all(np.isfinite(r) and r >= 0 for r in rewards)
+    import exploration_analysis as ea
+    path = Path("milestones/steps_000024")
+    scorer, _, _ = ea.restore_milestone_scorer("lcg-predictor", path, torch.device("cpu"))
+    assert scorer.lcg_predictor.cfg.scorer_backend == "sampled_disagreement"
+    assert torch.equal(scorer.lcg_predictor.bank, lp.bank)
+    batch = ea.window_batch(Path.cwd(), ea.run_replay(Path.cwd()), 0, 12, scorer.n)
+    raw, scaled = scorer.score(batch, seed=0)
+    features = lp.extractor(batch["frame"], batch["context"], batch["context_act"])
+    expected = lp.score_features(features, batch["action"])
+    assert torch.equal(raw, expected.double()) and torch.equal(scaled, expected.double())
 
 
 def test_default_data_scaled_divisor_values():
