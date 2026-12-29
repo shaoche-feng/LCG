@@ -201,7 +201,7 @@ def test_reference_resume_restores_frozen_divisor_and_refuses_changed_settings(t
     assert not restored._lcg_lifecycle.needs_reference
 
 
-@pytest.mark.parametrize("base", ["lcg_100k", "lcg_predictor_100k"])
+@pytest.mark.parametrize("base", ["lcg_100k", "lcg_predictor_100k", "laplace_predictor_100k"])
 @pytest.mark.parametrize("suffix,coef", [("ent0p03", 0.03), ("ent0p1", 0.1)])
 def test_entropy_tuning_presets_change_only_the_entropy_coefficient(base, suffix, coef):
     """Exploration tuning rule (2026-12-08): <base>_ent<c> is <base> with agent.actor_critic.entropy_coef = c."""

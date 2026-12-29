@@ -1,0 +1,11 @@
+# @package _global_
+# laplace_predictor_100k with the exploration entropy coefficient 0.03 instead of 0.01 (exploration tuning rule,
+# decided 2026-12-08: a run that fails the rule is retried with 0.03, then 0.1; the smallest passing value is kept).
+# Pilots stop early (collection.train.num_steps_total on the command line); the chosen one is extended to 100,000
+# with scripts/resume.sh.
+defaults:
+  - laplace_predictor_100k
+
+agent:
+  actor_critic:
+    entropy_coef: 0.03
