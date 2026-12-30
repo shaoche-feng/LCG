@@ -1,0 +1,8 @@
+# @package _global_
+# laplace_predictor_100k_fit2000 with the predictor warm-started from the previous round's weights at every refresh
+# (init_policy warm_start; fresh Adam state, the round's own standardization) instead of a fresh initialization.
+defaults:
+  - laplace_predictor_100k_fit2000
+
+intrinsic_reward:
+  init_policy: warm_start

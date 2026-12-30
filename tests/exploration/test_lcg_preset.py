@@ -227,3 +227,17 @@ def test_horizon_presets_change_only_the_imagination_horizon(horizon):
     changed["agent"]["actor_critic"]["imagination_horizon"] = 10
     changed["rew_end_model"]["training"]["seq_length"] = reference.rew_end_model.training.seq_length  # unused here
     assert changed == OmegaConf.to_container(reference)
+
+
+@pytest.mark.parametrize("preset,init_policy", [("laplace_predictor_100k_fit2000", "reinitialize"),
+                                                ("laplace_predictor_100k_fit2000_warm", "warm_start")])
+def test_fit_presets_change_only_the_predictor_fitting(preset, init_policy):
+    """Predictor fitting pilot (2026-12-30): 2000 MAP updates per refresh, fresh or warm-started predictor; nothing
+    else differs from laplace_predictor_100k."""
+    tuned, reference = compose([f"+experiment={preset}"]), compose(["+experiment=laplace_predictor_100k"])
+    OmegaConf.resolve(tuned), OmegaConf.resolve(reference)
+    assert reference.intrinsic_reward.fit_updates == 500 and reference.intrinsic_reward.init_policy == "reinitialize"
+    assert tuned.intrinsic_reward.fit_updates == 2000 and tuned.intrinsic_reward.init_policy == init_policy
+    changed = OmegaConf.to_container(tuned)
+    changed["intrinsic_reward"]["fit_updates"], changed["intrinsic_reward"]["init_policy"] = 500, "reinitialize"
+    assert changed == OmegaConf.to_container(reference)

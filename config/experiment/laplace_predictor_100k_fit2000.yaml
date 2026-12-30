@@ -1,0 +1,8 @@
+# @package _global_
+# laplace_predictor_100k with 2000 predictor MAP updates per refresh instead of 500 (fresh init each refresh, as in the
+# base). Fitting diagnostic, cartpole-balance 100k (2026-12-30): longer fitting lowers held-out feature error ~22%.
+defaults:
+  - laplace_predictor_100k
+
+intrinsic_reward:
+  fit_updates: 2000
